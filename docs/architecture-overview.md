@@ -17,7 +17,7 @@ page asks the **backend** which guides apply and shows them.
 
 | Piece | Where | What it does |
 |---|---|---|
-| Agent | `packages/embed-agent` | The browser side: the framework-agnostic engine (`src/engine`: picks guides, follows navigation, draws cards in a Shadow DOM, runs the help center) and the snippet runtime, bundled into one IIFE served as `guides.js`. Nothing is published to npm. |
+| Embed agent | `packages/embed-agent` | The browser side: the framework-agnostic engine (`src/engine`: picks guides, follows navigation, draws cards in a Shadow DOM, runs the help center) and the snippet runtime, bundled into one IIFE served as `guides.js`. Nothing is published to npm. |
 | Backend | `apps/backend` | Express on Node 22: the public agent API, the Studio API, auth, releases, analytics, operator scripts. |
 | Studio | `apps/studio` | Angular 21 authoring app behind nginx: guides, saved pages, environments, members, analytics. |
 | Database | PostgreSQL 16 | The only store. Row-level security on every tenant table; rate limits and retention live here too. |
@@ -158,9 +158,17 @@ guideEngine.initialize({
 </script>
 ```
 
-The five stubbed methods are exactly the agent's API. With **Require signed identity** on, pass
-`jwt` to `initialize`; ids and tags then come from the token only. Full setup:
-[Installing Guide Engine on a website](install.md#installing-guide-engine-on-a-website).
+Checked against the code on 17 November 2026:
+
+- The Studio's generated snippet, the install page and this page carry the same loader.
+- Its five stubbed methods match the agent's API: `initialize`, `identify`, `openHelp`,
+  `closeHelp`, `toggleHelp`.
+- The WISE staff console and OPAC loaders (branch `poc/guide-engine`) stub the same five methods
+  and load the script from `/embed-agent/v1/`.
+- With **Require signed identity** on, pass `jwt` to `initialize`; ids and tags then come from the
+  token only.
+
+Full setup: [Installing Guide Engine on a website](install.md#installing-guide-engine-on-a-website).
 
 ## Build, test and deploy
 
