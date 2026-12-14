@@ -173,7 +173,8 @@ describe('AppsComponent (welcome page)', () => {
       expect(text(card.querySelector('.app-icon'))).toBe('W');
       expect(text(card.querySelector('h3'))).toBe('WISE Staff console');
       expect(text(card.querySelector('.app-environments'))).toBe('4 environments');
-      expect(texts(card, '.app-sites li')).toEqual(['https://a.example.test', 'https://b.example.test +2 more']);
+      expect(texts(card, '.app-sites .site')).toEqual(['https://a.example.test', 'https://b.example.test']);
+      expect(texts(card, '.app-sites .more')).toEqual(['+2 more']);
       expect(texts(card, '.badge')).toEqual(['Guides on', 'Admin', 'Signed identity']);
     });
 
@@ -233,6 +234,28 @@ describe('AppsComponent (welcome page)', () => {
       const el = (await render({ me: me({}, [org({ role: 'editor', apps: [] })]), apps: [] })).nativeElement as HTMLElement;
       expect(cards(el)).toEqual([]);
       expect(text(el.querySelector('.app-grid'))).toContain("You don't have access to any applications in this organization yet.");
+    });
+
+    it('does not claim there are no applications while they are loading', async () => {
+      TestBed.configureTestingModule({
+        imports: [AppsComponent],
+        providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      });
+      http = TestBed.inject(HttpTestingController);
+      TestBed.inject(AuthService).me.set(me());
+      const fixture = TestBed.createComponent(AppsComponent);
+      fixture.componentRef.setInput('orgId', 'o1');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(text(el.querySelector('.app-grid'))).not.toContain("You don't have access");
+      expect(el.querySelector('.app-grid')?.getAttribute('aria-busy')).toBe('true');
+      http.expectOne('/api/v1/orgs/o1/apps').flush([]);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(text(el.querySelector('.app-grid'))).toContain("You don't have access");
+      expect(el.querySelector('.app-grid')?.getAttribute('aria-busy')).toBe('false');
     });
 
     it('shows why the applications could not be loaded', async () => {

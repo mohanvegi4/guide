@@ -69,7 +69,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
           <p class="error" role="alert">{{ error() }}</p>
         }
 
-        <div class="app-grid">
+        <div class="app-grid" [attr.aria-busy]="!loaded()">
           @for (a of apps(); track a.id) {
             <article class="app-card">
               <div class="app-top">
@@ -84,9 +84,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
               <ul class="app-sites">
                 @for (site of a.allowed_origins.slice(0, 2); track site; let last = $last) {
                   <li>
-                    {{ site }}
+                    <span class="site">{{ site }}</span>
                     @if (last && a.allowed_origins.length > 2) {
-                      <span>+{{ a.allowed_origins.length - 2 }} more</span>
+                      <span class="more">+{{ a.allowed_origins.length - 2 }} more</span>
                     }
                   </li>
                 } @empty {
@@ -111,7 +111,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
               </div>
             </article>
           } @empty {
-            @if (!error()) {
+            @if (loaded() && !error()) {
               <p class="muted">You don't have access to any applications in this organization yet.</p>
             }
           }
@@ -155,6 +155,7 @@ export class AppsComponent {
   protected readonly orgRoleLabel = ORG_ROLE_LABEL;
   protected readonly appRoleLabel = APP_ROLE_LABEL;
   protected readonly apps = signal<App[]>([]);
+  protected readonly loaded = signal(false);
   protected readonly environmentCounts = signal<Record<string, number>>({});
   protected readonly error = signal<string | null>(null);
   protected readonly formError = signal<string | null>(null);
@@ -185,13 +186,18 @@ export class AppsComponent {
       const orgId = this.orgId();
       untracked(() => {
         this.error.set(null);
+        this.loaded.set(false);
         this.environmentCounts.set({});
         this.api.listApps(orgId).subscribe({
           next: (apps) => {
             this.apps.set(apps);
+            this.loaded.set(true);
             for (const a of apps) this.loadEnvironmentCount(a.id);
           },
-          error: (err) => this.error.set(describeError(err)),
+          error: (err) => {
+            this.error.set(describeError(err));
+            this.loaded.set(true);
+          },
         });
       });
     });
