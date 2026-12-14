@@ -39,7 +39,7 @@ export const routes: Routes = [
       {
         path: 'apps',
         loadComponent: () => import('./pages/apps.component').then((m) => m.AppsComponent),
-        title: 'Applications · Guide Studio',
+        title: 'Home · Guide Studio',
       },
       {
         path: 'members',

@@ -45,7 +45,7 @@ describe('AuthService', () => {
     expect(auth.token()).toBeNull();
   });
 
-  it('sends new users to onboarding, members to their first app', async () => {
+  it('sends new users to onboarding, members to the home of their first organization with an app', async () => {
     await pasteLogin('t1', me());
     expect(auth.homePath()).toBe('/welcome');
     await pasteLogin(
@@ -61,7 +61,7 @@ describe('AuthService', () => {
         },
       ]),
     );
-    expect(auth.homePath()).toBe('/o/o1/apps/a1/guides');
+    expect(auth.homePath()).toBe('/o/o1/apps');
     expect(auth.appRole('a1')).toBe('app_admin');
     expect(auth.orgRole('o-empty')).toBe('viewer');
   });

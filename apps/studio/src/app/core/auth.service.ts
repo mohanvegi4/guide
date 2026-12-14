@@ -98,13 +98,11 @@ export class AuthService {
     return undefined;
   }
 
-  /** Where to land after sign-in: your first app's guides, else onboarding. */
+  /** Where to land after sign-in: the home of your first organization with an app, else onboarding. */
   homePath(): string {
     const orgs = this.me()?.orgs ?? [];
-    const withApp = orgs.find((o) => o.apps.length > 0);
-    if (withApp) return `/o/${withApp.id}/apps/${withApp.apps[0].id}/guides`;
-    if (orgs[0]) return `/o/${orgs[0].id}/apps`;
-    return '/welcome';
+    const org = orgs.find((o) => o.apps.length > 0) ?? orgs[0];
+    return org ? `/o/${org.id}/apps` : '/welcome';
   }
 
   /** Re-reads /v1/me (after creating an org, accepting an invitation, role changes). */

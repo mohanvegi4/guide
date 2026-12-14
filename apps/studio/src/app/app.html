@@ -46,7 +46,7 @@
             [routerLink]="['/o', orgId(), 'apps']"
             routerLinkActive="active"
             [routerLinkActiveOptions]="{ exact: true }"
-            >Apps</a
+            >Home</a
           >
           <a [routerLink]="['/o', orgId(), 'members']" routerLinkActive="active">Members</a>
         </nav>
@@ -59,9 +59,6 @@
     }
     <div class="who">
       <span class="muted small">{{ me.user.name ?? me.user.email }}</span>
-      @if (canCreateOrg()) {
-        <a routerLink="/welcome" class="small">New org</a>
-      }
       <button type="button" class="link" (click)="logout()">Sign out</button>
     </div>
   }

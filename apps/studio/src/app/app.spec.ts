@@ -73,6 +73,18 @@ describe('App shell navigation', () => {
     expect(el.querySelector<HTMLSelectElement>('select[aria-label="Application"]')?.value).toBe('a2');
   });
 
+  it('calls the organization home tab Home', async () => {
+    const el = await at('/o/o1/apps/a1/guides');
+    expect(tab(el, 'Home')?.getAttribute('href')).toBe('/o/o1/apps');
+    expect(tab(el, 'Apps')).toBeUndefined();
+  });
+
+  it('leaves starting a new organization to the home page', async () => {
+    TestBed.inject(AuthService).me.update((me) => ({ ...me!, orgs: [{ ...me!.orgs[0], role: 'owner' }] }));
+    const el = await at('/o/o1/apps');
+    expect(Array.from(el.querySelectorAll('a')).some((a) => a.textContent?.trim() === 'New org')).toBe(false);
+  });
+
   it('shows no app tabs for an organization without apps', async () => {
     TestBed.inject(AuthService).me.update((me) => ({
       ...me!,
