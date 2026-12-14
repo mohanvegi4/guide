@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { OperatorComponent } from './operator.component';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { PlatformOrg } from '../core/models';
 
 const oclc: PlatformOrg = {
@@ -82,8 +83,13 @@ describe('OperatorComponent', () => {
   it('suspends an organization after confirmation', async () => {
     const fixture = await render();
     const el = fixture.nativeElement as HTMLElement;
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
     button(rows(el)[0], 'Suspend').click();
+    expect(ask).toHaveBeenCalledWith('Suspend OCLC? Its apps serve no guides until the suspension is lifted.', {
+      confirmLabel: 'Suspend',
+      danger: true,
+    });
+    await fixture.whenStable();
     const req = http.expectOne('/api/v1/platform/orgs/o1/suspension');
     expect(req.request.body).toEqual({ suspended: true });
     req.flush({ id: 'o1', suspendedAt: '2026-10-19T12:00:00Z' });
@@ -121,6 +127,76 @@ describe('OperatorComponent', () => {
     expect(rows(el)[0].textContent).toContain('Globex');
     expect(el.querySelector('section.danger-zone')).toBeNull();
     expect(el.textContent).toContain('OCLC and all its data have been deleted.');
+  });
+
+  it('does not suspend when cancelled', async () => {
+    const fixture = await render();
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+    button(rows(fixture.nativeElement)[0], 'Suspend').click();
+    await fixture.whenStable();
+    http.expectNone('/api/v1/platform/orgs/o1/suspension');
+  });
+
+  describe('kill switch', () => {
+    const toggle = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[aria-label="Guides on for everyone"]')!;
+
+    it('turns every guide off after confirmation', async () => {
+      const fixture = await render();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      toggle(fixture.nativeElement).click();
+      expect(ask).toHaveBeenCalledWith(
+        'Turn off every guide for every customer? Their visitors see nothing until it is on again.',
+        { confirmLabel: 'Turn off all guides', danger: true },
+      );
+      await fixture.whenStable();
+      const req = http.expectOne('/api/v1/platform/kill-switch');
+      expect(req.request.body).toEqual({ enabled: false });
+      req.flush({ enabled: false });
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(toggle(fixture.nativeElement).checked).toBe(false);
+    });
+
+    it('stays on, and shows as on, when cancelled', async () => {
+      const fixture = await render();
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+      toggle(fixture.nativeElement).click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      http.expectNone('/api/v1/platform/kill-switch');
+      expect(toggle(fixture.nativeElement).checked).toBe(true);
+    });
+
+    it('turns guides back on without asking', async () => {
+      const fixture = await render();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask');
+      fixture.componentInstance['killSwitch'].set(false);
+      fixture.detectChanges();
+      toggle(fixture.nativeElement).click();
+      await fixture.whenStable();
+      expect(ask).not.toHaveBeenCalled();
+      http.expectOne('/api/v1/platform/kill-switch').flush({ enabled: true });
+    });
+  });
+
+  it('removes a platform admin only after confirmation', async () => {
+    const fixture = await render();
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const admin = () => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.versions li'))[1];
+    button(admin(), 'Remove').click();
+    await fixture.whenStable();
+    http.expectNone('/api/v1/platform/admins');
+    button(admin(), 'Remove').click();
+    expect(ask).toHaveBeenLastCalledWith('Remove platform admin access from admin@ge.test?', {
+      confirmLabel: 'Remove admin',
+      danger: true,
+    });
+    await fixture.whenStable();
+    const req = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/platform/admins');
+    expect(req.request.body).toEqual({ email: 'admin@ge.test', platformAdmin: false });
+    req.flush({ id: 'admin', email: 'admin@ge.test', name: null, lastSeenAt: null, platformAdmin: false });
+    await fixture.whenStable();
+    http.expectOne('/api/v1/platform/admins').flush([]);
   });
 
   it('lists platform admins and cannot remove yourself', async () => {

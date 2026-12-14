@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { Observable, forkJoin } from 'rxjs';
 import { ApiService, describeError } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { PlatformAdmin, PlatformOrg } from '../core/models';
 import { runRequest } from '../core/request';
 
@@ -32,7 +33,7 @@ import { runRequest } from '../core/request';
           type="checkbox"
           [checked]="killSwitch()"
           [disabled]="busy()"
-          (change)="setKillSwitch($any($event.target).checked)"
+          (change)="setKillSwitch($any($event.target))"
           aria-label="Guides on for everyone"
         />
         <span>{{ killSwitch() ? 'Guides on for everyone' : 'ALL GUIDES OFF' }}</span>
@@ -203,6 +204,7 @@ import { runRequest } from '../core/request';
 })
 export class OperatorComponent {
   private readonly api = inject(ApiService);
+  private readonly confirm = inject(ConfirmService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
@@ -243,12 +245,17 @@ export class OperatorComponent {
     });
   }
 
-  setKillSwitch(enabled: boolean): void {
+  async setKillSwitch(toggle: HTMLInputElement): Promise<void> {
+    const enabled = toggle.checked;
     if (
       !enabled &&
-      !confirm('Turn off every guide for every customer? Their visitors see nothing until it is on again.')
+      !(await this.confirm.ask(
+        'Turn off every guide for every customer? Their visitors see nothing until it is on again.',
+        { confirmLabel: 'Turn off all guides', danger: true },
+      ))
     ) {
-      this.killSwitch.set(true);
+      // The click already unticked the box; the signal is still true, so tick it back by hand.
+      toggle.checked = true;
       return;
     }
     this.run(this.api.setKillSwitch(enabled), (r) => {
@@ -257,9 +264,15 @@ export class OperatorComponent {
     });
   }
 
-  toggleSuspended(org: PlatformOrg): void {
+  async toggleSuspended(org: PlatformOrg): Promise<void> {
     const suspend = !org.suspendedAt;
-    if (suspend && !confirm(`Suspend ${org.name}? Its apps serve no guides until the suspension is lifted.`))
+    if (
+      suspend &&
+      !(await this.confirm.ask(`Suspend ${org.name}? Its apps serve no guides until the suspension is lifted.`, {
+        confirmLabel: 'Suspend',
+        danger: true,
+      }))
+    )
       return;
     this.run(this.api.setOrgSuspended(org.id, suspend), (r) => {
       this.orgs.update((list) =>
@@ -299,8 +312,15 @@ export class OperatorComponent {
     void this.router.navigate(first ? ['/o', org.id, 'apps', first.id, 'guides'] : ['/o', org.id, 'apps']);
   }
 
-  setAdmin(email: string, platformAdmin: boolean): void {
-    if (!platformAdmin && !confirm(`Remove platform admin access from ${email}?`)) return;
+  async setAdmin(email: string, platformAdmin: boolean): Promise<void> {
+    if (
+      !platformAdmin &&
+      !(await this.confirm.ask(`Remove platform admin access from ${email}?`, {
+        confirmLabel: 'Remove admin',
+        danger: true,
+      }))
+    )
+      return;
     this.run(this.api.setPlatformAdmin(email.trim(), platformAdmin), () => {
       this.newAdminEmail = '';
       this.message.set(
