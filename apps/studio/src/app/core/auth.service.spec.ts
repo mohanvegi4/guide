@@ -77,6 +77,19 @@ describe('AuthService', () => {
     expect(auth.homePath()).toBe('/o/o-first/apps');
   });
 
+  it('sends platform admins without an organization to Administration', async () => {
+    await pasteLogin('t4', { ...me(), user: { ...me().user, platformAdmin: true } });
+    expect(auth.homePath()).toBe('/operator');
+  });
+
+  it('sends platform admins with an organization to its home like everyone else', async () => {
+    await pasteLogin('t5', {
+      ...me([{ id: 'o1', name: 'OCLC', role: 'owner', suspendedAt: null, apps: [] }]),
+      user: { ...me().user, platformAdmin: true },
+    });
+    expect(auth.homePath()).toBe('/o/o1/apps');
+  });
+
   it('init() restores a stored token only if the backend still accepts it', async () => {
     sessionStorage.setItem('guide-studio-token', 'stale');
     const done = auth.init();
