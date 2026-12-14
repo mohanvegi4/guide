@@ -110,10 +110,11 @@ test('sign in with SSO, create an org and an app, publish a guide, see it on the
 
     await test.step('Create an organization with its first app', async () => {
       // A first-time SSO user lands on Welcome. A user who already owns an
-      // organization (every local run after the first) lands on its guides and
-      // starts a new one from the header, so this works against any database.
+      // organization (every local run after the first) lands on its home page
+      // and starts a new one from the organizations panel, so this works
+      // against any database.
       await page.waitForURL(/\/(welcome|o\/)/);
-      if (!/\/welcome/.test(page.url())) await page.getByRole('link', { name: 'New org' }).click();
+      if (!/\/welcome/.test(page.url())) await page.getByRole('link', { name: '+ New organization' }).click();
       await expect(page.getByRole('heading', { name: 'Welcome to Guide Studio' })).toBeVisible();
 
       await fillField(page.getByLabel('Organization name'), ORG_NAME);
@@ -143,6 +144,22 @@ test('sign in with SSO, create an org and an app, publish a guide, see it on the
       // one environment, Production.
       await expect(page.getByRole('textbox', { name: 'Websites of Production, one per line' })).toHaveValue(
         SITE_ORIGIN,
+      );
+    });
+
+    await test.step('The home page lists the organization and its new app', async () => {
+      await page.getByRole('link', { name: 'Home', exact: true }).click();
+      await page.waitForURL(new RegExp(`/o/${orgId}/apps$`));
+      await expect(page.locator('nav.org-list a.org-row', { hasText: ORG_NAME })).toHaveAttribute(
+        'aria-current',
+        'page',
+      );
+      const card = page.locator('article.app-card', { has: page.getByRole('heading', { name: APP_NAME }) });
+      await expect(card.getByText('1 environment')).toBeVisible();
+      await expect(card.getByText(SITE_ORIGIN)).toBeVisible();
+      await expect(card.getByRole('link', { name: `Guides for ${APP_NAME}` })).toHaveAttribute(
+        'href',
+        `/o/${orgId}/apps/${appId}/guides`,
       );
     });
 
