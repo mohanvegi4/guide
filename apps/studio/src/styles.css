@@ -118,3 +118,51 @@ fieldset.where legend { font-weight: 500; padding: 0; margin-bottom: 4px; }
 .agent-errors code { white-space: pre-wrap; word-break: break-word; }
 .audience-group { font-size: 13px; margin-top: 8px; }
 .audience-group:first-of-type { margin-top: 0; }
+/* Organization home: welcome header, organizations panel, application cards. */
+.welcome { display: flex; justify-content: space-between; align-items: center; gap: 24px; flex-wrap: wrap;
+  background: linear-gradient(120deg, #4f46e5, #7c3aed); color: #fff; border-radius: 14px; padding: 28px 32px; margin-bottom: 20px; }
+.welcome h1 { font-size: 26px; }
+.welcome p { margin: 0; opacity: .92; }
+.welcome-stats { display: flex; gap: 12px; }
+.welcome-stats .stat { background: rgba(255, 255, 255, .14); border-radius: 10px; padding: 10px 16px; min-width: 110px; }
+.welcome-stats .stat b { display: block; font-size: 22px; }
+.welcome-stats .stat span { font-size: 12px; }
+.home { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 800px) { .home { grid-template-columns: 1fr; } .welcome { padding: 20px; } }
+.side-panel { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.side-title { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 4px 8px 8px; }
+.org-list { display: flex; flex-direction: column; gap: 2px; }
+.org-row { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 8px; color: var(--text); text-decoration: none; }
+.org-row:hover { background: var(--bg); }
+.org-row.active { background: #eef0fe; }
+.org-row.active .org-name { color: var(--primary); font-weight: 600; }
+.org-text { display: flex; flex-direction: column; min-width: 0; }
+.org-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.org-row .count { margin-left: auto; }
+.avatar { width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; flex: none;
+  background: var(--primary); color: #fff; font-weight: 700; }
+.new-org { display: block; margin-top: 8px; padding: 10px; border-top: 1px solid var(--border); text-decoration: none; }
+.home .section-head { align-items: flex-end; margin-bottom: 12px; }
+.home .section-head h2 { font-size: 18px; }
+.app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.app-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px;
+  display: flex; flex-direction: column; gap: 10px; transition: box-shadow .15s, border-color .15s; }
+.app-card:hover { border-color: #c7cbf7; box-shadow: 0 6px 18px rgba(79, 70, 229, .08); }
+.app-card h3 { margin: 0; font-size: 16px; }
+.app-top { display: flex; align-items: center; gap: 12px; }
+.app-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none;
+  background: #eef0fe; color: var(--primary); font-size: 18px; font-weight: 700; }
+.app-sites { margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.app-sites li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; }
+.badge.on { background: var(--badge-published); color: var(--success); }
+.app-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
+.app-actions a { flex: 1; text-align: center; padding: 6px 0; border-radius: 6px; background: var(--bg); color: var(--text); text-decoration: none; font-size: 13px; }
+.app-actions a.primary { background: var(--primary); color: var(--primary-text); }
+.app-card.add-app { border: 2px dashed #c7cbf7; background: transparent; align-items: center; justify-content: center;
+  text-align: center; color: var(--primary); min-height: 220px; font: inherit; cursor: pointer; }
+.app-card.add-app .plus { font-size: 32px; line-height: 1; }
+.app-card.new-app label { margin: 0; }
+.app-card.new-app input, .app-card.new-app textarea { width: 100%; }
+.org-row:focus-visible, .app-actions a:focus-visible, .app-card.add-app:focus-visible, .new-org:focus-visible {
+  outline: 2px solid var(--primary); outline-offset: 2px; }
