@@ -241,12 +241,13 @@ export class EnvironmentsComponent {
     });
   }
 
-  remove(d: Draft): void {
-    const typed = prompt(
-      `Delete the environment “${d.savedName}” with its releases and visitor state? Its websites stop loading guides. Type its name to confirm.`,
+  async remove(d: Draft): Promise<void> {
+    const ok = await this.confirm.ask(
+      `Delete the environment “${d.savedName}” with its releases and visitor state? Its websites stop loading guides.`,
+      { confirmLabel: 'Delete environment', danger: true, confirmText: d.savedName },
     );
-    if (typed === null) return;
-    this.run(this.api.deleteEnvironment(this.appId(), d.id, typed), () => {
+    if (!ok) return;
+    this.run(this.api.deleteEnvironment(this.appId(), d.id, d.savedName), () => {
       this.message.set(`Deleted ${d.savedName}.`);
       this.reload();
     });

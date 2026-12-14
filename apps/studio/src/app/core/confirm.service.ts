@@ -5,6 +5,8 @@ export interface ConfirmRequest {
   confirmLabel: string;
   /** Destructive: the confirm button is red. */
   danger: boolean;
+  /** When set, the confirm button stays disabled until exactly this text is typed. */
+  confirmText?: string;
 }
 
 /**
@@ -17,9 +19,17 @@ export class ConfirmService {
   readonly pending = signal<ConfirmRequest | null>(null);
   private resolve: ((ok: boolean) => void) | null = null;
 
-  ask(message: string, options: { confirmLabel?: string; danger?: boolean } = {}): Promise<boolean> {
+  ask(
+    message: string,
+    options: { confirmLabel?: string; danger?: boolean; confirmText?: string } = {},
+  ): Promise<boolean> {
     this.answer(false);
-    this.pending.set({ message, confirmLabel: options.confirmLabel ?? 'Confirm', danger: options.danger ?? false });
+    this.pending.set({
+      message,
+      confirmLabel: options.confirmLabel ?? 'Confirm',
+      danger: options.danger ?? false,
+      ...(options.confirmText !== undefined && { confirmText: options.confirmText }),
+    });
     return new Promise((resolve) => (this.resolve = resolve));
   }
 

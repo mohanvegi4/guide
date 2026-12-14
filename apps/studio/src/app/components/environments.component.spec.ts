@@ -98,8 +98,16 @@ describe('EnvironmentsComponent', () => {
     await fixture.whenStable();
     http.expectNone('/api/v1/apps/a1/environments/order');
 
-    vi.spyOn(window, 'prompt').mockReturnValue('Test');
+    confirm.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
     click(el, 'Delete Test');
+    expect(confirm).toHaveBeenLastCalledWith(
+      'Delete the environment “Test” with its releases and visitor state? Its websites stop loading guides.',
+      { confirmLabel: 'Delete environment', danger: true, confirmText: 'Test' },
+    );
+    await fixture.whenStable();
+    http.expectNone((r) => r.method === 'DELETE');
+    click(el, 'Delete Test');
+    await fixture.whenStable();
     const del = http.expectOne('/api/v1/apps/a1/environments/e1');
     expect(del.request.method).toBe('DELETE');
     expect(del.request.body).toEqual({ confirmName: 'Test' });

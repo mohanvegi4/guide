@@ -107,6 +107,62 @@ describe('ConfirmDialogComponent', () => {
     expect(confirm.pending()?.message).toBe('Stay?');
   });
 
+  describe('type to confirm', () => {
+    const field = (el: HTMLElement) => el.querySelector<HTMLInputElement>('[role="alertdialog"] input')!;
+    const type = (fixture: Awaited<ReturnType<typeof render>>, value: string) => {
+      const input = field(fixture.nativeElement);
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+
+    it('asks for the exact name before the action is enabled, with the field focused', async () => {
+      const fixture = await render();
+      const el = fixture.nativeElement as HTMLElement;
+      const { answer } = await ask(fixture, 'Delete the environment “Test”?', {
+        confirmLabel: 'Delete environment',
+        danger: true,
+        confirmText: 'Test',
+      });
+      const input = field(el);
+      expect(document.activeElement).toBe(input);
+      expect(el.querySelector(`label[for="${input.id}"]`)?.textContent?.trim()).toBe('Type “Test” to confirm');
+      const go = button(el, 'Delete environment');
+      expect(go.disabled).toBe(true);
+      type(fixture, 'test');
+      expect(go.disabled).toBe(true);
+      type(fixture, 'Test');
+      expect(go.disabled).toBe(false);
+      go.click();
+      expect(await answer).toBe(true);
+    });
+
+    it('starts empty for every new question', async () => {
+      const fixture = await render();
+      await ask(fixture, 'One?', { confirmText: 'A' });
+      type(fixture, 'A');
+      confirm.answer(false);
+      fixture.detectChanges();
+      await ask(fixture, 'Two?', { confirmText: 'B', confirmLabel: 'Go' });
+      expect(field(fixture.nativeElement).value).toBe('');
+      expect(button(fixture.nativeElement, 'Go').disabled).toBe(true);
+    });
+
+    it('keeps the field inside the Tab loop', async () => {
+      const fixture = await render();
+      const el = fixture.nativeElement as HTMLElement;
+      await ask(fixture, 'Delete?', { confirmText: 'X', confirmLabel: 'Delete' });
+      type(fixture, 'X');
+      const input = field(el);
+      const go = button(el, 'Delete');
+      go.focus();
+      key(go, 'Tab');
+      expect(document.activeElement).toBe(input);
+      key(input, 'Tab', true);
+      expect(document.activeElement).toBe(go);
+    });
+  });
+
   it('keeps Tab and Shift+Tab inside the dialog', async () => {
     const fixture = await render();
     const el = fixture.nativeElement as HTMLElement;

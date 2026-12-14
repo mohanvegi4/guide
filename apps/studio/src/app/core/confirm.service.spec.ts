@@ -21,6 +21,12 @@ describe('ConfirmService', () => {
     expect(await no).toBe(false);
   });
 
+  it('can require the user to type a name to confirm', () => {
+    void confirm.ask('Delete Test?', { confirmLabel: 'Delete', danger: true, confirmText: 'Test' });
+    expect(confirm.pending()).toEqual({ message: 'Delete Test?', confirmLabel: 'Delete', danger: true, confirmText: 'Test' });
+    confirm.answer(false);
+  });
+
   it('answers no to a question that a newer one replaces', async () => {
     const first = confirm.ask('First?');
     const second = confirm.ask('Second?');

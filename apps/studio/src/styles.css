@@ -180,3 +180,5 @@ article.app-card:focus-within { outline: 2px solid var(--primary); outline-offse
 .modal h2 { font-size: 16px; margin-bottom: 8px; }
 .modal p { margin: 0 0 16px; }
 .modal-actions { justify-content: flex-end; }
+.modal .confirm-text { display: block; font-weight: 500; margin: 0 0 4px; }
+.modal #confirm-typed { width: 100%; margin-bottom: 16px; }
