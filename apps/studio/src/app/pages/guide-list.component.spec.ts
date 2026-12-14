@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { GuideListComponent } from './guide-list.component';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { AppAnalytics, AppRole, Environment, GuideSummary } from '../core/models';
 
 const production: Environment = {
@@ -81,14 +82,30 @@ describe('GuideListComponent', () => {
     setup('app_admin');
     const fixture = await render();
     const el = fixture.nativeElement as HTMLElement;
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
     el.querySelector<HTMLButtonElement>('button[aria-label="Delete Welcome"]')!.click();
+    expect(ask).toHaveBeenCalledWith(expect.stringMatching(/^Delete the guide “Welcome” with all its versions/), {
+      confirmLabel: 'Delete guide',
+      danger: true,
+    });
+    await fixture.whenStable();
     const req = http.expectOne('/api/v1/apps/a1/guides/g1');
     expect(req.request.method).toBe('DELETE');
     req.flush(null, { status: 204, statusText: 'No Content' });
     await fixture.whenStable();
     fixture.detectChanges();
     expect(el.textContent).not.toContain('Welcome');
+  });
+
+  it('keeps the guide when deleting is cancelled', async () => {
+    setup('app_admin');
+    const fixture = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+    el.querySelector<HTMLButtonElement>('button[aria-label="Delete Welcome"]')!.click();
+    await fixture.whenStable();
+    http.expectNone('/api/v1/apps/a1/guides/g1');
+    expect(el.textContent).toContain('Welcome');
   });
 
   it('shows no Delete to viewers', async () => {

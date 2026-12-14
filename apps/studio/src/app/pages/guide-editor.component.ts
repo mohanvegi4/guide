@@ -12,6 +12,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { ApiService, describeError } from '../core/api.service';
 import { runRequest } from '../core/request';
 import {
@@ -66,6 +67,7 @@ const SELECTOR_PATTERN = /^\[data-guide-id="([A-Za-z0-9_-]+)"\]$/;
 })
 export class GuideEditorComponent {
   private readonly api = inject(ApiService);
+  private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder).nonNullable;
   private readonly auth = inject(AuthService);
@@ -490,11 +492,12 @@ export class GuideEditorComponent {
     );
   }
 
-  rollback(versionNumber: number): void {
-    if (
-      !confirm(`Make v${versionNumber} the live version in production? End users will see it on their next page load.`)
-    )
-      return;
+  async rollback(versionNumber: number): Promise<void> {
+    const ok = await this.confirm.ask(
+      `Make v${versionNumber} the live version in production? End users will see it on their next page load.`,
+      { confirmLabel: `Make v${versionNumber} live` },
+    );
+    if (!ok) return;
     this.run(this.api.rollback(this.appId(), this.guideId, versionNumber), () => {
       this.message.set(`Rolled back to v${versionNumber}.`);
       this.reload(false);
@@ -502,11 +505,15 @@ export class GuideEditorComponent {
   }
 
   /** Deletes the guide with everything attached to it; there is no undo, so say what goes. */
-  remove(): void {
+  async remove(): Promise<void> {
     const g = this.guide();
     if (!g) return;
     const live = g.enabled && g.current_version_id ? ' It is live: visitors stop seeing it right away.' : '';
-    if (!confirm(`Delete the guide “${g.name}” with all its versions and analytics?${live}`)) return;
+    const ok = await this.confirm.ask(`Delete the guide “${g.name}” with all its versions and analytics?${live}`, {
+      confirmLabel: 'Delete guide',
+      danger: true,
+    });
+    if (!ok) return;
     this.run(this.api.deleteGuide(this.appId(), this.guideId), () => {
       void this.router.navigate(['/o', this.orgId(), 'apps', this.appId(), 'guides']);
     });

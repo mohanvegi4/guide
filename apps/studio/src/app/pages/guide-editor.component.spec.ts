@@ -1,9 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { GuideEditorComponent } from './guide-editor.component';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { AppPage, GuideDetail, GuideVersion, PublishPayload } from '../core/models';
 
 const team: AppPage = {
@@ -95,6 +96,47 @@ describe('GuideEditorComponent', () => {
     http.match('/api/v1/apps/a1/guides/g1/releases').forEach((r) => r.flush([]));
     http.match('/api/v1/apps/a1/environments').forEach((r) => r.flush([]));
     http.verify();
+  });
+
+  describe('confirmations', () => {
+    it('rolls back to an older version only after confirmation', async () => {
+      const fixture = await render(guide([version({ id: 'v2', version_number: 2 }), version({})]));
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      fixture.componentInstance.rollback(1);
+      await fixture.whenStable();
+      http.expectNone('/api/v1/apps/a1/guides/g1/rollback/1');
+      fixture.componentInstance.rollback(1);
+      expect(ask).toHaveBeenLastCalledWith(
+        'Make v1 the live version in production? End users will see it on their next page load.',
+        { confirmLabel: 'Make v1 live' },
+      );
+      await fixture.whenStable();
+      http.expectOne('/api/v1/apps/a1/guides/g1/rollback/1').flush({});
+      await fixture.whenStable();
+      http.expectOne('/api/v1/apps/a1/guides/g1').flush(guide([version({})]));
+    });
+
+    it('deletes the guide only after confirmation, saying when it is live', async () => {
+      const fixture = await render({ ...guide([version({})]), enabled: true });
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      const del = () =>
+        Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('button'))
+          .find((b) => b.textContent?.trim() === 'Delete guide')!
+          .click();
+      del();
+      await fixture.whenStable();
+      http.expectNone((r) => r.method === 'DELETE');
+      del();
+      expect(ask).toHaveBeenLastCalledWith(
+        'Delete the guide “Welcome” with all its versions and analytics? It is live: visitors stop seeing it right away.',
+        { confirmLabel: 'Delete guide', danger: true },
+      );
+      await fixture.whenStable();
+      http.expectOne((r) => r.method === 'DELETE' && r.url === '/api/v1/apps/a1/guides/g1').flush(null);
+      await fixture.whenStable();
+      expect(navigate).toHaveBeenCalledWith(['/o', 'o1', 'apps', 'a1', 'guides']);
+    });
   });
 
   it('publishes a version on a saved page with pageId and no routeMatch', async () => {

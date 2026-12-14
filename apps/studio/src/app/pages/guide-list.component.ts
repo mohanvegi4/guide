@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService, describeError } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { AppAnalytics, Environment, GuideSummary, appRoleAtLeast } from '../core/models';
 import { EnvironmentSelectComponent } from '../components/environment-select.component';
 
@@ -173,6 +174,7 @@ interface OverviewRow {
 })
 export class GuideListComponent {
   private readonly api = inject(ApiService);
+  private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
   readonly orgId = input.required<string>();
@@ -269,10 +271,14 @@ export class GuideListComponent {
 
   /** Optimistic toggle; reverted if the backend rejects it. */
   /** Deletes a guide with its versions, analytics and visitor state. No undo, so the prompt says what goes. */
-  remove(guide: GuideSummary): void {
+  async remove(guide: GuideSummary): Promise<void> {
     const live =
       guide.enabled && guide.current_version_id ? ' It is live: visitors stop seeing it right away.' : '';
-    if (!confirm(`Delete the guide “${guide.name}” with all its versions and analytics?${live}`)) return;
+    const ok = await this.confirm.ask(`Delete the guide “${guide.name}” with all its versions and analytics?${live}`, {
+      confirmLabel: 'Delete guide',
+      danger: true,
+    });
+    if (!ok) return;
     this.pending.update((p) => new Set(p).add(guide.id));
     this.api.deleteGuide(this.appId(), guide.id).subscribe({
       next: () => {
