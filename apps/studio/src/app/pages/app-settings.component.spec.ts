@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { AppSettingsComponent } from './app-settings.component';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { AgentError, App, AppRole, Environment, HelpAnalytics } from '../core/models';
 
 const app: App = {
@@ -220,8 +221,13 @@ describe('AppSettingsComponent', () => {
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(forget.disabled).toBe(false);
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
     forget.closest('form')!.dispatchEvent(new Event('submit'));
+    expect(ask).toHaveBeenCalledWith(
+      'Forget visitor “user/42” in Web app? Their events and guide state are deleted permanently.',
+      { confirmLabel: 'Forget visitor', danger: true },
+    );
+    await fixture.whenStable();
     const req = http.expectOne('/api/v1/apps/a1/visitors/user%2F42');
     expect(req.request.method).toBe('DELETE');
     req.flush({ visitorId: 'user/42', events: 3, guideState: 1 });
@@ -230,6 +236,52 @@ describe('AppSettingsComponent', () => {
     expect(el.querySelector('[role="status"]')?.textContent).toContain(
       '3 events and 1 guide state row deleted',
     );
+  });
+
+  describe('key and secret rotation', () => {
+    const click = (el: HTMLElement, label: string) =>
+      Array.from(el.querySelectorAll('button'))
+        .find((b) => b.textContent?.trim() === label)!
+        .click();
+
+    it('rotates the public key only after confirmation', async () => {
+      const el = await render();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      click(el, 'Rotate public key');
+      await lastFixture.whenStable();
+      http.expectNone('/api/v1/apps/a1/rotate-key');
+      click(el, 'Rotate public key');
+      expect(ask).toHaveBeenLastCalledWith(
+        'Rotate the public key? Every installed snippet stops loading guides until it is updated.',
+        { confirmLabel: 'Rotate key', danger: true },
+      );
+      await lastFixture.whenStable();
+      http.expectOne('/api/v1/apps/a1/rotate-key').flush({ ...app, public_key: 'ge_pk_new' });
+      http.match(() => true).forEach((r) => r.flush([]));
+    });
+
+    it('asks before replacing a signing secret, not before the first one', async () => {
+      let el = await render();
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      click(el, 'Generate signing secret');
+      await lastFixture.whenStable();
+      expect(ask).not.toHaveBeenCalled();
+      http.expectOne('/api/v1/apps/a1/signing-secret').flush({ secret: 'ge_sk_first' });
+
+      TestBed.resetTestingModule();
+      el = await render({ has_signing_secret: true });
+      const askAgain = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+      click(el, 'Rotate signing secret');
+      await lastFixture.whenStable();
+      http.expectNone('/api/v1/apps/a1/signing-secret');
+      click(el, 'Rotate signing secret');
+      expect(askAgain).toHaveBeenLastCalledWith('Rotate the secret? Identities signed with the old one stop working.', {
+        confirmLabel: 'Rotate secret',
+        danger: true,
+      });
+      await lastFixture.whenStable();
+      http.expectOne('/api/v1/apps/a1/signing-secret').flush({ secret: 'ge_sk_second' });
+    });
   });
 
   it('offers path or hash routing and saves a change right away', async () => {

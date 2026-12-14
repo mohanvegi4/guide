@@ -7,6 +7,7 @@ import { ApiService, describeError } from '../core/api.service';
 import { runRequest } from '../core/request';
 import { saveResponseAsFile } from '../core/download';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import {
   AgentError,
   App,
@@ -368,6 +369,7 @@ import { EnvironmentSelectComponent } from '../components/environment-select.com
 })
 export class AppSettingsComponent {
   private readonly api = inject(ApiService);
+  private readonly confirm = inject(ConfirmService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly appId = input.required<string>();
@@ -464,10 +466,13 @@ const token = jwt.sign(
     });
   }
 
-  generateSecret(a: App): void {
+  async generateSecret(a: App): Promise<void> {
     if (
       a.has_signing_secret &&
-      !confirm('Rotate the secret? Identities signed with the old one stop working.')
+      !(await this.confirm.ask('Rotate the secret? Identities signed with the old one stop working.', {
+        confirmLabel: 'Rotate secret',
+        danger: true,
+      }))
     )
       return;
     this.run(this.api.createSigningSecret(this.appId()), ({ secret }) => {
@@ -476,9 +481,12 @@ const token = jwt.sign(
     });
   }
 
-  rotate(): void {
-    if (!confirm('Rotate the public key? Every installed snippet stops loading guides until it is updated.'))
-      return;
+  async rotate(): Promise<void> {
+    const ok = await this.confirm.ask(
+      'Rotate the public key? Every installed snippet stops loading guides until it is updated.',
+      { confirmLabel: 'Rotate key', danger: true },
+    );
+    if (!ok) return;
     this.run(this.api.rotateKey(this.appId()), (a) => {
       this.setApp(a);
       this.message.set('New key issued — update your snippet.');
@@ -496,13 +504,14 @@ const token = jwt.sign(
   }
 
   /** Data-subject request, step 2: delete that visitor's events and guide state. */
-  forgetVisitor(a: App): void {
+  async forgetVisitor(a: App): Promise<void> {
     const id = this.visitorId.trim();
     if (!id) return;
-    if (
-      !confirm(`Forget visitor “${id}” in ${a.name}? Their events and guide state are deleted permanently.`)
-    )
-      return;
+    const ok = await this.confirm.ask(
+      `Forget visitor “${id}” in ${a.name}? Their events and guide state are deleted permanently.`,
+      { confirmLabel: 'Forget visitor', danger: true },
+    );
+    if (!ok) return;
     this.run(this.api.forgetVisitor(a.id, id), (r) => {
       this.visitorId = '';
       this.message.set(
