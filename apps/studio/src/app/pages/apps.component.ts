@@ -75,7 +75,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
               <div class="app-top">
                 <span class="app-icon" aria-hidden="true">{{ initial(a.name) }}</span>
                 <div>
-                  <h3>{{ a.name }}</h3>
+                  <h3>
+                    <a class="card-link" [routerLink]="['/o', orgId(), 'apps', a.id, 'guides']">{{ a.name }}</a>
+                  </h3>
                   @if (environmentCounts()[a.id]; as n) {
                     <span class="app-environments muted small">{{ environmentsLabel(n) }}</span>
                   }
@@ -99,15 +101,6 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
                 @if (a.identity_mode === 'required') {
                   <span class="badge">Signed identity</span>
                 }
-              </div>
-              <div class="app-actions">
-                <a class="primary" [routerLink]="['/o', orgId(), 'apps', a.id, 'guides']"
-                  >Guides<span class="sr-only"> for {{ a.name }}</span></a
-                >
-                <a [routerLink]="['/o', orgId(), 'apps', a.id, 'pages']">Pages<span class="sr-only"> for {{ a.name }}</span></a>
-                <a [routerLink]="['/o', orgId(), 'apps', a.id, 'settings']"
-                  >{{ a.role === 'app_admin' ? 'Settings' : 'Install' }}<span class="sr-only"> for {{ a.name }}</span></a
-                >
               </div>
             </article>
           } @empty {

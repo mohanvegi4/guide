@@ -208,20 +208,20 @@ describe('AppsComponent (welcome page)', () => {
       expect(text(card.querySelector('h3'))).toBe('WISE Staff console');
     });
 
-    it('links to the guides, pages and settings of each app', async () => {
+    it('makes the whole card one link to the app\'s guides, named after the app', async () => {
       const el = (await render()).nativeElement as HTMLElement;
       const [card] = cards(el);
-      expect(link(card, 'Guides')?.getAttribute('href')).toBe('/o/o1/apps/a1/guides');
-      expect(link(card, 'Pages')?.getAttribute('href')).toBe('/o/o1/apps/a1/pages');
-      expect(link(card, 'Settings')?.getAttribute('href')).toBe('/o/o1/apps/a1/settings');
-      expect(text(link(card, 'Guides'))).toBe('Guides for WISE Staff console');
+      const links = Array.from(card.querySelectorAll<HTMLAnchorElement>('a'));
+      expect(links.map((a) => [text(a), a.getAttribute('href')])).toEqual([['WISE Staff console', '/o/o1/apps/a1/guides']]);
+      expect(links[0].closest('h3')).not.toBeNull();
+      expect(links[0].classList).toContain('card-link');
     });
 
-    it('calls the settings link Install for people who are not app admins', async () => {
+    it('has no buttons on the card', async () => {
       const el = (await render({ apps: [app({ role: 'editor' })] })).nativeElement as HTMLElement;
       const [card] = cards(el);
-      expect(link(card, 'Settings')).toBeUndefined();
-      expect(link(card, 'Install')?.getAttribute('href')).toBe('/o/o1/apps/a1/settings');
+      expect(card.querySelector('.app-actions')).toBeNull();
+      expect(card.querySelectorAll('button').length).toBe(0);
       expect(texts(card, '.badge')).toEqual(['Guides on', 'Editor']);
     });
 

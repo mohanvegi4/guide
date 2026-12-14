@@ -157,7 +157,7 @@ test('sign in with SSO, create an org and an app, publish a guide, see it on the
       const card = page.locator('article.app-card', { has: page.getByRole('heading', { name: APP_NAME }) });
       await expect(card.getByText('1 environment')).toBeVisible();
       await expect(card.getByText(SITE_ORIGIN)).toBeVisible();
-      await expect(card.getByRole('link', { name: `Guides for ${APP_NAME}` })).toHaveAttribute(
+      await expect(card.getByRole('link', { name: APP_NAME, exact: true })).toHaveAttribute(
         'href',
         `/o/${orgId}/apps/${appId}/guides`,
       );

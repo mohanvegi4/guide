@@ -149,6 +149,13 @@ fieldset.where legend { font-weight: 500; padding: 0; margin-bottom: 4px; }
   display: flex; flex-direction: column; gap: 10px; transition: box-shadow .15s, border-color .15s; }
 .app-card:hover { border-color: #c7cbf7; box-shadow: 0 6px 18px rgba(79, 70, 229, .08); }
 .app-card h3 { margin: 0; font-size: 16px; }
+/* The app name is the card's one link; its ::after stretches over the whole card. */
+article.app-card { position: relative; }
+.card-link { color: var(--text); text-decoration: none; }
+.card-link::after { content: ""; position: absolute; inset: 0; border-radius: 12px; }
+article.app-card:hover .card-link { color: var(--primary); }
+article.app-card:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
+.card-link:focus-visible { outline: none; }
 .app-top { display: flex; align-items: center; gap: 12px; }
 .app-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; flex: none;
   background: #eef0fe; color: var(--primary); font-size: 18px; font-weight: 700; }
@@ -158,13 +165,10 @@ fieldset.where legend { font-weight: 500; padding: 0; margin-bottom: 4px; }
 .app-sites .more { flex: none; }
 .badges { display: flex; gap: 6px; flex-wrap: wrap; }
 .badge.on { background: var(--badge-published); color: var(--success); }
-.app-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); }
-.app-actions a { flex: 1; text-align: center; padding: 6px 0; border-radius: 6px; background: var(--bg); color: var(--text); text-decoration: none; font-size: 13px; }
-.app-actions a.primary { background: var(--primary); color: var(--primary-text); }
 .app-card.add-app { border: 2px dashed #c7cbf7; background: transparent; align-items: center; justify-content: center;
-  text-align: center; color: var(--primary); min-height: 220px; font: inherit; cursor: pointer; }
+  text-align: center; color: var(--primary); min-height: 140px; font: inherit; cursor: pointer; }
 .app-card.add-app .plus { font-size: 32px; line-height: 1; }
 .app-card.new-app label { margin: 0; }
 .app-card.new-app input, .app-card.new-app textarea { width: 100%; }
-.org-row:focus-visible, .app-actions a:focus-visible, .app-card.add-app:focus-visible, .new-org:focus-visible {
+.org-row:focus-visible, .app-card.add-app:focus-visible, .new-org:focus-visible {
   outline: 2px solid var(--primary); outline-offset: 2px; }
