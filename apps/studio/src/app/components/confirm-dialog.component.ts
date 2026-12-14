@@ -8,7 +8,6 @@ import { ConfirmService } from '../core/confirm.service';
     @if (confirm.pending(); as q) {
       <div class="modal-backdrop" (click)="onBackdrop($event)">
         <div
-          #panel
           class="modal"
           role="alertdialog"
           aria-modal="true"
@@ -37,7 +36,6 @@ import { ConfirmService } from '../core/confirm.service';
 })
 export class ConfirmDialogComponent {
   protected readonly confirm = inject(ConfirmService);
-  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
   private readonly cancel = viewChild<ElementRef<HTMLButtonElement>>('cancel');
   private returnFocus: HTMLElement | null = null;
 
@@ -67,7 +65,7 @@ export class ConfirmDialogComponent {
       return;
     }
     if (event.key !== 'Tab') return;
-    const buttons = Array.from(this.panel()!.nativeElement.querySelectorAll('button'));
+    const buttons = Array.from((event.currentTarget as HTMLElement).querySelectorAll('button'));
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
     if (event.shiftKey && document.activeElement === first) {

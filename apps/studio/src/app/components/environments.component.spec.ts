@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { EnvironmentsComponent } from './environments.component';
+import { ConfirmService } from '../core/confirm.service';
 import { Environment } from '../core/models';
 
 const test: Environment = {
@@ -88,9 +89,13 @@ describe('EnvironmentsComponent', () => {
     created.flush({ ...test, id: 'e3', name: 'Accept' });
     http.expectOne('/api/v1/apps/a1/environments').flush([test, prod]);
 
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
     click(el, 'Move Test later');
-    expect(confirm).toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledWith(
+      'This changes which environment is production: its releases become what end users see. Continue?',
+      { confirmLabel: 'Change production' },
+    );
+    await fixture.whenStable();
     http.expectNone('/api/v1/apps/a1/environments/order');
 
     vi.spyOn(window, 'prompt').mockReturnValue('Test');
@@ -113,13 +118,18 @@ describe('EnvironmentsComponent', () => {
     await fixture.whenStable();
     const form = el.querySelector('form')!;
 
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
     form.dispatchEvent(new Event('submit'));
-    expect(confirm).toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledWith(
+      'The new environment becomes production: its releases become what end users see, and it starts with none. Continue?',
+      { confirmLabel: 'Add as production' },
+    );
+    await fixture.whenStable();
     http.expectNone((r) => r.method === 'POST');
 
-    confirm.mockReturnValue(true);
+    confirm.mockResolvedValue(true);
     form.dispatchEvent(new Event('submit'));
+    await fixture.whenStable();
     const created = http.expectOne((r) => r.method === 'POST');
     expect(created.request.body).toEqual({ name: 'Live', websites: [], last: true });
     const live: Environment = { ...prod, id: 'e3', name: 'Live', position: 3, websites: [] };

@@ -2,6 +2,7 @@ import { Component, effect, inject, input, signal, untracked } from '@angular/co
 import { FormsModule } from '@angular/forms';
 import { Observable } from 'rxjs';
 import { ApiService, describeError } from '../core/api.service';
+import { ConfirmService } from '../core/confirm.service';
 import { Environment } from '../core/models';
 import { runRequest } from '../core/request';
 import { parseWebsites } from '../pages/websites';
@@ -132,6 +133,7 @@ interface Draft {
 })
 export class EnvironmentsComponent {
   private readonly api = inject(ApiService);
+  private readonly confirm = inject(ConfirmService);
   readonly appId = input.required<string>();
   /** Managers and owners: deleting an environment removes its releases too. */
   readonly canDelete = input(false);
@@ -192,7 +194,7 @@ export class EnvironmentsComponent {
   }
 
   /** A new stage goes in front of production, or at the end as the new production. */
-  add(): void {
+  async add(): Promise<void> {
     const websites = parseWebsites(this.newWebsites);
     if (typeof websites === 'string') {
       this.error.set(websites);
@@ -202,9 +204,10 @@ export class EnvironmentsComponent {
     if (
       last &&
       this.drafts().length > 0 &&
-      !confirm(
+      !(await this.confirm.ask(
         'The new environment becomes production: its releases become what end users see, and it starts with none. Continue?',
-      )
+        { confirmLabel: 'Add as production' },
+      ))
     )
       return;
     this.run(
@@ -220,15 +223,16 @@ export class EnvironmentsComponent {
   }
 
   /** Swaps a stage with its neighbour; moving one to the end makes it production. */
-  move(index: number, by: -1 | 1): void {
+  async move(index: number, by: -1 | 1): Promise<void> {
     const ids = this.drafts().map((d) => d.id);
     [ids[index], ids[index + by]] = [ids[index + by], ids[index]];
     const becomesProduction = index + by === ids.length - 1 || index === ids.length - 1;
     if (
       becomesProduction &&
-      !confirm(
+      !(await this.confirm.ask(
         'This changes which environment is production: its releases become what end users see. Continue?',
-      )
+        { confirmLabel: 'Change production' },
+      ))
     )
       return;
     this.run(this.api.reorderEnvironments(this.appId(), ids), (list) => {
