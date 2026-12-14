@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter } from '@angular/router';
 import { PagesComponent, toPayload } from './pages.component';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { AppPage, AppRole } from '../core/models';
 
 const team: AppPage = {
@@ -97,6 +98,50 @@ describe('PagesComponent', () => {
     const url = el.querySelectorAll<HTMLInputElement>('tr.editing input')[1];
     expect(url.disabled).toBe(false);
     expect(el.textContent).toContain('moves 1 live guide immediately');
+  });
+
+  it('asks before moving live guides with a page, and keeps them when cancelled', async () => {
+    setup('app_admin');
+    const fixture = await render();
+    const el = fixture.nativeElement as HTMLElement;
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    buttons(el, 'Edit')[0].click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const url = el.querySelectorAll<HTMLInputElement>('tr.editing input')[1];
+    url.value = '/settings/people';
+    url.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    buttons(el, 'Save')[0].click();
+    expect(ask).toHaveBeenCalledWith('1 live guide(s) will move to /settings/people right away. Continue?', {
+      confirmLabel: 'Move guides',
+    });
+    await fixture.whenStable();
+    http.expectNone((r) => r.method === 'PUT');
+
+    buttons(el, 'Save')[0].click();
+    await fixture.whenStable();
+    const req = http.expectOne((r) => r.method === 'PUT' && r.url === '/api/v1/apps/a1/pages/p1');
+    expect(req.request.body.routeMatch).toEqual({ type: 'exact', value: '/settings/people' });
+    req.flush({ ...team, routeMatch: { type: 'exact', value: '/settings/people' }, guides: [] });
+    http.expectOne('/api/v1/apps/a1/pages').flush([team]);
+  });
+
+  it('deletes an unused page only after confirmation', async () => {
+    setup('app_admin');
+    const unused = { ...team, usage: { guides: 0, live: 0 } };
+    const fixture = await render([unused]);
+    const el = fixture.nativeElement as HTMLElement;
+    const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    buttons(el, 'Delete')[0].click();
+    expect(ask).toHaveBeenCalledWith('Delete the page “Team settings”?', { confirmLabel: 'Delete page', danger: true });
+    await fixture.whenStable();
+    http.expectNone((r) => r.method === 'DELETE');
+    buttons(el, 'Delete')[0].click();
+    await fixture.whenStable();
+    http.expectOne((r) => r.method === 'DELETE' && r.url === '/api/v1/apps/a1/pages/p1').flush(null);
+    http.expectOne('/api/v1/apps/a1/pages').flush([]);
   });
 
   it('is read-only for viewers', async () => {

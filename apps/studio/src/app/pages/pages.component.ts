@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { ApiService, describeError } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { AppPage, PagePayload, RouteMatch, appRoleAtLeast } from '../core/models';
 import { runRequest } from '../core/request';
 
@@ -202,6 +203,7 @@ const SITE_PATH = /^(\/(?!\/).*)?$/;
 })
 export class PagesComponent {
   private readonly api = inject(ApiService);
+  private readonly confirm = inject(ConfirmService);
   private readonly auth = inject(AuthService);
   readonly orgId = input.required<string>();
   readonly appId = input.required<string>();
@@ -285,7 +287,7 @@ export class PagesComponent {
     this.form.enable();
   }
 
-  saveEdit(page: AppPage): void {
+  async saveEdit(page: AppPage): Promise<void> {
     const payload = this.payload();
     if (typeof payload === 'string') {
       this.error.set(payload);
@@ -299,7 +301,9 @@ export class PagesComponent {
     if (
       moved &&
       live &&
-      !confirm(`${live} live guide(s) will move to ${payload.routeMatch.value} right away. Continue?`)
+      !(await this.confirm.ask(`${live} live guide(s) will move to ${payload.routeMatch.value} right away. Continue?`, {
+        confirmLabel: 'Move guides',
+      }))
     ) {
       return;
     }
@@ -313,8 +317,9 @@ export class PagesComponent {
     });
   }
 
-  remove(page: AppPage): void {
-    if (!confirm(`Delete the page “${page.name}”?`)) return;
+  async remove(page: AppPage): Promise<void> {
+    const ok = await this.confirm.ask(`Delete the page “${page.name}”?`, { confirmLabel: 'Delete page', danger: true });
+    if (!ok) return;
     this.run(this.api.deletePage(this.appId(), page.id), () => {
       this.message.set(`Deleted “${page.name}”.`);
       this.load(this.appId());
