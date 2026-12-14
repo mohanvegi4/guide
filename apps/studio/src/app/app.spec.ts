@@ -73,10 +73,39 @@ describe('App shell navigation', () => {
     expect(el.querySelector<HTMLSelectElement>('select[aria-label="Application"]')?.value).toBe('a2');
   });
 
-  it('calls the organization home tab Home', async () => {
+  it('has no Home tab: the Guide Studio name leads home', async () => {
     const el = await at('/o/o1/apps/a1/guides');
-    expect(tab(el, 'Home')?.getAttribute('href')).toBe('/o/o1/apps');
+    expect(tab(el, 'Home')).toBeUndefined();
     expect(tab(el, 'Apps')).toBeUndefined();
+  });
+
+  describe('Guide Studio name', () => {
+    const brand = (el: HTMLElement) => el.querySelector<HTMLAnchorElement>('a.brand')!;
+
+    beforeEach(() => {
+      TestBed.inject(AuthService).me.update((me) => ({
+        ...me!,
+        orgs: [
+          { id: 'o0', name: 'Alpha', role: 'viewer', suspendedAt: null, apps: [{ id: 'z1', name: 'Z', role: 'viewer' }] },
+          ...me!.orgs,
+        ],
+      }));
+    });
+
+    it('leads to the welcome page of the current organization', async () => {
+      const el = await at('/o/o1/apps/a1/guides');
+      expect(brand(el).getAttribute('href')).toBe('/o/o1/apps');
+    });
+
+    it('leads to the landing page outside an organization', async () => {
+      const el = await at('/operator');
+      expect(brand(el).getAttribute('href')).toBe('/o/o0/apps');
+    });
+
+    it('is marked as the current page on the welcome page only', async () => {
+      expect(brand(await at('/o/o1/apps')).getAttribute('aria-current')).toBe('page');
+      expect(brand(await at('/o/o1/members')).getAttribute('aria-current')).toBeNull();
+    });
   });
 
   it('leaves starting a new organization to the home page', async () => {

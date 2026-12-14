@@ -27,6 +27,12 @@ export class App {
   protected readonly orgId = computed(() => this.url().match(/^\/o\/([^/?#]+)/)?.[1] ?? null);
   protected readonly appId = computed(() => this.url().match(/^\/o\/[^/]+\/apps\/([^/?#]+)/)?.[1] ?? null);
   protected readonly org = computed(() => this.auth.org(this.orgId()));
+  /** The Guide Studio name leads to the current organization's welcome page, else to the landing page. */
+  protected readonly brandLink = computed(() => {
+    const orgId = this.orgId();
+    return orgId ? `/o/${orgId}/apps` : this.auth.homePath();
+  });
+  protected readonly onOrgHome = computed(() => /^\/o\/[^/]+\/apps\/?(?:[?#]|$)/.test(this.url()));
   protected readonly orgAdmin = computed(() => isOrgManager(this.org()?.role));
 
   /** The app last visited per organization, so org-level pages keep that app's tabs. */

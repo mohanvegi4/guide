@@ -1,5 +1,5 @@
 <header class="topbar">
-  <a [routerLink]="auth.homePath()" class="brand">Guide Studio</a>
+  <a [routerLink]="brandLink()" class="brand" [attr.aria-current]="onOrgHome() ? 'page' : null">Guide Studio</a>
   @if (auth.me(); as me) {
     @if (me.orgs.length) {
       <nav class="switchers">
@@ -42,12 +42,6 @@
               appRole() === 'app_admin' ? 'Install & settings' : 'Install'
             }}</a>
           }
-          <a
-            [routerLink]="['/o', orgId(), 'apps']"
-            routerLinkActive="active"
-            [routerLinkActiveOptions]="{ exact: true }"
-            >Home</a
-          >
           <a [routerLink]="['/o', orgId(), 'members']" routerLinkActive="active">Members</a>
         </nav>
       }

@@ -148,7 +148,7 @@ test('sign in with SSO, create an org and an app, publish a guide, see it on the
     });
 
     await test.step('The home page lists the organization and its new app', async () => {
-      await page.getByRole('link', { name: 'Home', exact: true }).click();
+      await page.getByRole('link', { name: 'Guide Studio', exact: true }).click();
       await page.waitForURL(new RegExp(`/o/${orgId}/apps$`));
       await expect(page.locator('nav.org-list a.org-row', { hasText: ORG_NAME })).toHaveAttribute(
         'aria-current',
