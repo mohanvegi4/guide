@@ -66,6 +66,17 @@ describe('AuthService', () => {
     expect(auth.orgRole('o-empty')).toBe('viewer');
   });
 
+  it('sends members of organizations without apps to the home of their first organization', async () => {
+    await pasteLogin(
+      't3',
+      me([
+        { id: 'o-first', name: 'First', role: 'owner', suspendedAt: null, apps: [] },
+        { id: 'o-second', name: 'Second', role: 'viewer', suspendedAt: null, apps: [] },
+      ]),
+    );
+    expect(auth.homePath()).toBe('/o/o-first/apps');
+  });
+
   it('init() restores a stored token only if the backend still accepts it', async () => {
     sessionStorage.setItem('guide-studio-token', 'stale');
     const done = auth.init();
