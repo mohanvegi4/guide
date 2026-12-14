@@ -5,6 +5,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
 import { AuthService } from './core/auth.service';
+import { ConfirmService } from './core/confirm.service';
 
 @Component({ template: '' })
 class Blank {}
@@ -112,6 +113,19 @@ describe('App shell navigation', () => {
     TestBed.inject(AuthService).me.update((me) => ({ ...me!, orgs: [{ ...me!.orgs[0], role: 'owner' }] }));
     const el = await at('/o/o1/apps');
     expect(Array.from(el.querySelectorAll('a')).some((a) => a.textContent?.trim() === 'New org')).toBe(false);
+  });
+
+  it('hosts the confirmation dialog for every page', async () => {
+    const fixture = TestBed.createComponent(App);
+    await router.navigateByUrl('/o/o1/members');
+    fixture.detectChanges();
+    const answer = TestBed.inject(ConfirmService).ask('Remove Pat?', { confirmLabel: 'Remove', danger: true });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('[role="alertdialog"]')?.textContent).toContain('Remove Pat?');
+    el.querySelector<HTMLButtonElement>('[role="alertdialog"] button.danger')!.click();
+    expect(await answer).toBe(true);
   });
 
   it('shows no app tabs for an organization without apps', async () => {

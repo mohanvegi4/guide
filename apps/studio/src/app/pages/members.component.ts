@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { Observable } from 'rxjs';
 import { ApiService, describeError } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { saveResponseAsFile } from '../core/download';
 import { Invitation, Member, ORG_ROLES, OrgRole, SupportAccess, isOrgManager, roleLabel } from '../core/models';
 
@@ -240,6 +241,7 @@ import { Invitation, Member, ORG_ROLES, OrgRole, SupportAccess, isOrgManager, ro
 })
 export class MembersComponent {
   private readonly api = inject(ApiService);
+  private readonly confirm = inject(ConfirmService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   readonly orgId = input.required<string>();
@@ -311,13 +313,12 @@ export class MembersComponent {
     });
   }
 
-  revokeSupport(): void {
-    if (
-      !confirm(
-        'Close support access now? Guide Engine support will no longer be able to see this organization.',
-      )
-    )
-      return;
+  async revokeSupport(): Promise<void> {
+    const ok = await this.confirm.ask(
+      'Close support access now? Guide Engine support will no longer be able to see this organization.',
+      { confirmLabel: 'Close access', danger: true },
+    );
+    if (!ok) return;
     this.busy.set(true);
     this.api.revokeSupportAccess(this.orgId()).subscribe({
       next: (s) => {
@@ -375,9 +376,13 @@ export class MembersComponent {
   }
 
 
-  remove(m: Member): void {
+  async remove(m: Member): Promise<void> {
     const self = m.userId === this.myId();
-    if (!confirm(self ? 'Leave this organization?' : `Remove ${m.name ?? m.email ?? 'this person'}?`)) return;
+    const ok = await this.confirm.ask(
+      self ? 'Leave this organization?' : `Remove ${m.name ?? m.email ?? 'this person'}?`,
+      { confirmLabel: self ? 'Leave' : 'Remove', danger: true },
+    );
+    if (!ok) return;
     this.run(this.api.removeMember(this.orgId(), m.userId), () => {
       if (self) window.location.assign('/');
     });

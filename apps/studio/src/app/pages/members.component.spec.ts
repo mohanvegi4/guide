@@ -4,6 +4,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Router, provideRouter } from '@angular/router';
 import { MembersComponent } from './members.component';
 import { AuthService } from '../core/auth.service';
+import { ConfirmService } from '../core/confirm.service';
 import { OrgRole } from '../core/models';
 
 /** The Members page's danger zone: export and delete the organization (owners only). */
@@ -110,5 +111,87 @@ describe('MembersComponent danger zone', () => {
       .flush({ user: { id: 'u1', email: null, name: null, platformAdmin: false }, orgs: [] });
     await new Promise((resolve) => setTimeout(resolve)); // let the refresh() continuation run
     expect(navigate).toHaveBeenCalledWith('/welcome');
+  });
+});
+
+describe('MembersComponent confirmations', () => {
+  let http: HttpTestingController;
+  let ask: ReturnType<typeof vi.spyOn>;
+
+  async function render(answer: boolean) {
+    TestBed.configureTestingModule({
+      imports: [MembersComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(answer);
+    const auth = TestBed.inject(AuthService);
+    auth.token.set('t');
+    auth.me.set({
+      user: { id: 'u1', email: 'owner@oclc.test', name: 'Owner', platformAdmin: false },
+      orgs: [{ id: 'o1', name: 'OCLC', role: 'owner', suspendedAt: null, apps: [] }],
+    });
+    const fixture = TestBed.createComponent(MembersComponent);
+    fixture.componentRef.setInput('orgId', 'o1');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    http.expectOne('/api/v1/orgs/o1/members').flush([
+      { userId: 'u1', email: 'owner@oclc.test', name: 'Owner', orgRole: 'owner' },
+      { userId: 'u2', email: 'pat@oclc.test', name: 'Pat', orgRole: 'editor' },
+    ]);
+    http.expectOne('/api/v1/orgs/o1/invitations').flush([]);
+    http.expectOne('/api/v1/orgs/o1/support-access').flush({
+      active: true,
+      until: '2026-12-21T00:00:00Z',
+      grantedBy: { name: 'Owner', email: 'owner@oclc.test' },
+      maxDays: 90,
+      log: [],
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  const button = (el: HTMLElement, label: string) =>
+    Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.trim() === label)!;
+
+  afterEach(() => http.verify());
+
+  it('closes support access only after the owner confirms in the dialog', async () => {
+    const fixture = await render(true);
+    button(fixture.nativeElement, 'Close now').click();
+    expect(ask).toHaveBeenCalledWith(
+      'Close support access now? Guide Engine support will no longer be able to see this organization.',
+      { confirmLabel: 'Close access', danger: true },
+    );
+    await fixture.whenStable();
+    http
+      .expectOne((r) => r.method === 'DELETE' && r.url === '/api/v1/orgs/o1/support-access')
+      .flush({ active: false, until: null, grantedBy: null, maxDays: 90, log: [] });
+  });
+
+  it('keeps support access open when the owner cancels', async () => {
+    const fixture = await render(false);
+    button(fixture.nativeElement, 'Close now').click();
+    await fixture.whenStable();
+    expect(ask).toHaveBeenCalled();
+    http.expectNone((r) => r.method === 'DELETE');
+  });
+
+  it('removes a member after confirmation, and asks before leaving', async () => {
+    const fixture = await render(true);
+    button(fixture.nativeElement, 'Remove').click();
+    expect(ask).toHaveBeenCalledWith('Remove Pat?', { confirmLabel: 'Remove', danger: true });
+    await fixture.whenStable();
+    http.expectOne((r) => r.method === 'DELETE' && r.url === '/api/v1/orgs/o1/members/u2').flush(null);
+    http.match(() => true).forEach((r) => r.flush([]));
+  });
+
+  it('does not remove anyone when cancelled', async () => {
+    const fixture = await render(false);
+    button(fixture.nativeElement, 'Leave').click();
+    expect(ask).toHaveBeenCalledWith('Leave this organization?', { confirmLabel: 'Leave', danger: true });
+    await fixture.whenStable();
+    http.expectNone((r) => r.method === 'DELETE');
   });
 });

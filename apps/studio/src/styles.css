@@ -172,3 +172,11 @@ article.app-card:focus-within { outline: 2px solid var(--primary); outline-offse
 .app-card.new-app input, .app-card.new-app textarea { width: 100%; }
 .org-row:focus-visible, .app-card.add-app:focus-visible, .new-org:focus-visible {
   outline: 2px solid var(--primary); outline-offset: 2px; }
+/* The confirmation dialog (ConfirmDialogComponent). */
+.modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px;
+  background: rgba(16, 24, 40, .45); }
+.modal { background: var(--surface); border-radius: 12px; padding: 20px; width: 100%; max-width: 440px;
+  box-shadow: 0 20px 40px rgba(16, 24, 40, .2); }
+.modal h2 { font-size: 16px; margin-bottom: 8px; }
+.modal p { margin: 0 0 16px; }
+.modal-actions { justify-content: flex-end; }
