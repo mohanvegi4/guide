@@ -166,6 +166,7 @@ test('sign in with SSO, create an org and an app, publish a guide, see it on the
     await test.step('Create a guide: one centered card on the home page', async () => {
       await page.getByRole('link', { name: 'Guides', exact: true }).click();
       await page.waitForURL(new RegExp(`/o/${orgId}/apps/${appId}/guides$`));
+      await page.getByRole('button', { name: '+ New guide' }).click();
       await fillField(page.getByLabel('Name'), GUIDE_NAME);
       await page.getByRole('button', { name: 'Create' }).click();
       await page.waitForURL(new RegExp(`/o/${orgId}/apps/${appId}/guides/[^/]+$`));

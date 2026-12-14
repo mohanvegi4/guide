@@ -1,10 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { ApiService, describeError } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { ConfirmService } from '../core/confirm.service';
 import { AppAnalytics, Environment, GuideSummary, appRoleAtLeast } from '../core/models';
 import { EnvironmentSelectComponent } from '../components/environment-select.component';
 
@@ -19,31 +18,100 @@ interface OverviewRow {
   shownPct: number;
 }
 
+type Filter = 'all' | 'on' | 'off' | 'production' | 'unreleased';
+
+const FILTERS: ReadonlyArray<{ key: Filter; label: string; test: (g: GuideSummary) => boolean }> = [
+  { key: 'all', label: 'All', test: () => true },
+  { key: 'on', label: 'On', test: (g) => g.enabled },
+  { key: 'off', label: 'Off', test: (g) => !g.enabled },
+  // current_version_id mirrors what production runs.
+  { key: 'production', label: 'In production', test: (g) => !!g.current_version_id },
+  { key: 'unreleased', label: 'Not released', test: (g) => !g.current_version_id && !g.releases?.length },
+];
+const PAGE_SIZES = [10, 25, 50] as const;
+
+/** Page numbers to offer: all of them when few, else the ends and the neighbours of the current one. */
+function pageLinks(current: number, count: number): Array<number | 'gap'> {
+  if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
+  const around = [current - 1, current, current + 1].filter((p) => p > 1 && p < count);
+  return [1, ...(around[0] > 2 ? ['gap' as const] : []), ...around, ...(around[around.length - 1] < count - 1 ? ['gap' as const] : []), count];
+}
+
+function summarize(o: AppAnalytics) {
+  const shownGuides = o.guides.filter((g) => g.shown > 0);
+  const max = Math.max(1, ...shownGuides.map((g) => g.shown));
+  const rows: OverviewRow[] = shownGuides.map((g) => ({
+    guideId: g.guideId,
+    name: g.name,
+    shown: g.shown,
+    completed: g.completed,
+    completionPct: Math.round(g.completionRate * 100),
+    shownPct: (g.shown / max) * 100,
+  }));
+  const shown = o.guides.reduce((n, g) => n + g.shown, 0);
+  const completed = o.guides.reduce((n, g) => n + g.completed, 0);
+  return {
+    windowDays: o.windowDays,
+    visitors: o.visitors,
+    shown,
+    completed,
+    rate: shown ? `${Math.round((completed / shown) * 100)}%` : '–',
+    rows,
+  };
+}
+
 @Component({
   selector: 'app-guide-list',
   imports: [RouterLink, ReactiveFormsModule, DatePipe, EnvironmentSelectComponent],
   template: `
-    <div class="page-header">
+    <div class="guides-head">
       <div>
         <h1>Guides</h1>
+        <span class="guides-count muted">{{ countLabel() }}</span>
+      </div>
+      <div class="guides-tools">
+        <input
+          type="search"
+          class="guide-search"
+          aria-label="Search guides"
+          placeholder="Search guides"
+          [value]="search()"
+          (input)="setSearch($any($event.target).value)"
+        />
+        @if (canEdit()) {
+          <button type="button" class="primary" (click)="adding.set(true)">+ New guide</button>
+        }
       </div>
     </div>
 
-    @if (overview(); as o) {
-      <section class="card">
-        <div class="section-head">
-          <h2>Analytics</h2>
-          <div class="toolbar">
-            <span class="muted small">
-              Last {{ o.windowDays }} days: {{ o.visitors }} visitor{{ o.visitors === 1 ? '' : 's' }},
-              {{ o.accounts }} account{{ o.accounts === 1 ? '' : 's' }}
-            </span>
+    @if (adding()) {
+      <form class="card new-guide inline-form" [formGroup]="createForm" (ngSubmit)="create()">
+        <label>
+          Name
+          <input formControlName="name" placeholder="e.g. Welcome tour" />
+        </label>
+        <button type="submit" class="primary" [disabled]="createForm.invalid || creating()">Create</button>
+        <button type="button" (click)="cancelCreate()">Cancel</button>
+      </form>
+    }
+
+    @if (error()) {
+      <p class="error" role="alert">{{ error() }}</p>
+    }
+
+    @if (summary(); as o) {
+      <section class="analytics-strip" aria-label="Analytics">
+        <div class="stats-row">
+          <div class="stat"><b>{{ o.visitors }}</b><span>Visitors</span></div>
+          <div class="stat"><b>{{ o.shown }}</b><span>Guides shown</span></div>
+          <div class="stat"><b>{{ o.completed }}</b><span>Completed</span></div>
+          <div class="stat"><b>{{ o.rate }}</b><span>Completion rate</span></div>
+          <div class="window-picker">
+            <span class="window muted small">Last {{ o.windowDays }} days</span>
             <app-environment-select [appId]="appId()" [(value)]="analyticsEnvironment" />
           </div>
         </div>
-        @if (overviewRows().length === 0) {
-          <p class="muted small">No events recorded yet.</p>
-        } @else {
+        @if (o.rows.length > 0) {
           <table class="table compact">
             <thead>
               <tr>
@@ -55,7 +123,7 @@ interface OverviewRow {
               </tr>
             </thead>
             <tbody>
-              @for (r of overviewRows(); track r.guideId) {
+              @for (r of o.rows; track r.guideId) {
                 <tr>
                   <th scope="row" class="step-label" [title]="r.name">
                     <a [routerLink]="[r.guideId]">{{ r.name }}</a>
@@ -72,146 +140,200 @@ interface OverviewRow {
       </section>
     }
 
-    @if (canEdit()) {
-      <section class="card">
-        <h2>New guide</h2>
-        <form class="inline-form" [formGroup]="createForm" (ngSubmit)="create()">
-          <label>
-            Name
-            <input formControlName="name" placeholder="e.g. Welcome tour" />
-          </label>
-          <button type="submit" class="primary" [disabled]="createForm.invalid || creating()">Create</button>
-        </form>
-      </section>
-    }
-
-    @if (error()) {
-      <p class="error" role="alert">{{ error() }}</p>
-    }
+    <div class="filters" role="group" aria-label="Filter guides">
+      @for (f of filterCounts(); track f.key) {
+        <button
+          type="button"
+          class="chip"
+          [class.active]="f.key === filterKey()"
+          [attr.aria-pressed]="f.key === filterKey()"
+          (click)="setFilter(f.key)"
+        >
+          {{ f.label }} <b class="count">{{ f.count }}</b>
+        </button>
+      }
+    </div>
 
     @if (loading()) {
-      <p class="muted">Loading…</p>
+      <p class="muted loading">Loading…</p>
     } @else if (guides().length === 0) {
-      <p class="muted">{{ canEdit() ? 'No guides yet — create one above.' : 'No guides yet.' }}</p>
+      @if (!error()) {
+        <p class="muted empty">
+          {{ canEdit() ? 'No guides yet. Create the first one with + New guide.' : 'No guides yet.' }}
+        </p>
+      }
+    } @else if (matches().length === 0) {
+      <div class="empty card">
+        <p class="muted">{{ noMatchMessage() }}</p>
+        <button type="button" (click)="clearFilters()">Clear search and filters</button>
+      </div>
     } @else {
-      <table class="table">
-        <thead>
-          <tr>
-            <th>Name</th>
-            <th>Status</th>
-            <th>Page</th>
-            <th>Starts</th>
-            <th>{{ environments().length > 1 ? 'Live versions' : 'Live version' }}</th>
-            <th>Updated</th>
-            <th>Enabled</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (g of guides(); track g.id) {
-            <tr>
-              <td>
-                <a [routerLink]="[g.id]">{{ g.name }}</a>
-              </td>
-              <td>
-                <span class="badge" [class]="'badge ' + g.status">{{ g.status }}</span>
-              </td>
-              <td>{{ g.page_name ?? (g.current_version_id ? 'Custom route' : '—') }}</td>
-              <td>
-                {{ g.activation === 'manual' ? 'From help center' : g.activation ? 'Automatically' : '—' }}
-              </td>
-              <td>
-                @if (environments().length > 1) {
-                  <!-- Every stage, in promotion order: where each guide has got to. -->
-                  @for (e of environments(); track e.id) {
-                    <span class="release-chip" [class.muted]="!versionIn(g, e)">
-                      {{ e.name }} {{ versionIn(g, e) ? 'v' + versionIn(g, e) : '—' }}
-                    </span>
+      <section class="guide-list-panel" aria-label="Guides">
+        <div class="guide-row guide-row-head" aria-hidden="true">
+          <span>Guide</span><span>Released in</span><span>On / off</span><span>Updated</span>
+        </div>
+        <ul class="guide-list">
+          @for (g of pageItems(); track g.id) {
+            <li class="guide-row">
+              <div class="guide-main">
+                <a class="guide-name" [routerLink]="[g.id]">{{ g.name }}</a>
+                <span class="guide-status muted small">{{ statusLine(g) }}</span>
+              </div>
+              <div class="stages">
+                @if (environments().length) {
+                  @for (e of environments(); track e.id; let last = $last) {
+                    <span class="stage" [class.live]="!!versionIn(g, e)"
+                      >{{ e.name }}@if (versionIn(g, e); as v) { v{{ v }} }</span
+                    >
+                    @if (!last) {
+                      <span class="arrow" aria-hidden="true">→</span>
+                    }
                   }
                 } @else {
                   {{ g.current_version_number ? 'v' + g.current_version_number : '—' }}
                 }
-              </td>
-              <td>{{ g.updated_at | date: 'short' }}</td>
-              <td>
-                <label
-                  class="switch"
-                  [title]="
-                    g.current_version_id
-                      ? ''
-                      : 'Publish a version first — an enabled guide with nothing published shows nothing'
-                  "
-                >
-                  <input
-                    type="checkbox"
-                    [checked]="g.enabled"
-                    [disabled]="pending().has(g.id) || !canPublish()"
-                    (change)="toggle(g, $any($event.target).checked)"
-                    [attr.aria-label]="'Enable ' + g.name"
-                  />
-                  <span>{{ g.enabled ? 'On' : 'Off' }}</span>
-                </label>
-              </td>
-              <td>
-                @if (canEdit()) {
+              </div>
+              <label
+                class="toggle"
+                [title]="
+                  g.current_version_id || g.releases.length
+                    ? ''
+                    : 'Release a version first — an enabled guide with nothing released shows nothing'
+                "
+              >
+                <input
+                  type="checkbox"
+                  role="switch"
+                  [checked]="g.enabled"
+                  [disabled]="pending().has(g.id) || !canPublish()"
+                  (change)="toggle(g, $any($event.target).checked)"
+                  [attr.aria-label]="'Enable ' + g.name"
+                />
+                <span class="toggle-track" aria-hidden="true"></span>
+                <span class="switch-label">{{ g.enabled ? 'On' : 'Off' }}</span>
+              </label>
+              <span class="guide-updated muted small">{{ g.updated_at | date: 'mediumDate' }}</span>
+            </li>
+          }
+        </ul>
+        <div class="pager-bar">
+          <span class="pager-summary muted small">Showing {{ range().from }}–{{ range().to }} of {{ matches().length }}</span>
+          <label class="page-size muted small">
+            Rows per page
+            <select aria-label="Rows per page" (change)="setSize($any($event.target).value)">
+              @for (s of pageSizes; track s) {
+                <option [value]="s" [selected]="s === pageSize()">{{ s }}</option>
+              }
+            </select>
+          </label>
+          @if (pageCount() > 1) {
+            <nav class="pager" aria-label="Pages">
+              <button type="button" [disabled]="currentPage() === 1" (click)="goToPage(currentPage() - 1)">‹ Previous</button>
+              @for (p of pages(); track $index) {
+                @if (p === 'gap') {
+                  <span class="gap" aria-hidden="true">…</span>
+                } @else {
                   <button
                     type="button"
-                    class="link danger"
-                    [disabled]="pending().has(g.id)"
-                    (click)="remove(g)"
-                    [attr.aria-label]="'Delete ' + g.name"
+                    [class.active]="p === currentPage()"
+                    [attr.aria-current]="p === currentPage() ? 'page' : null"
+                    (click)="goToPage(p)"
                   >
-                    Delete
+                    {{ p }}
                   </button>
                 }
-              </td>
-            </tr>
+              }
+              <button type="button" [disabled]="currentPage() === pageCount()" (click)="goToPage(currentPage() + 1)">
+                Next ›
+              </button>
+            </nav>
           }
-        </tbody>
-      </table>
+        </div>
+      </section>
     }
   `,
 })
 export class GuideListComponent {
   private readonly api = inject(ApiService);
-  private readonly confirm = inject(ConfirmService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly auth = inject(AuthService);
   readonly orgId = input.required<string>();
   readonly appId = input.required<string>();
+  /** Query parameters (bound by the router), so the list's position survives a trip to the editor. */
+  readonly q = input<string>();
+  readonly filter = input<string>();
+  readonly page = input<string>();
+  readonly size = input<string>();
+
   protected readonly canEdit = computed(() => appRoleAtLeast(this.auth.appRole(this.appId()), 'editor'));
   protected readonly canPublish = computed(() =>
     appRoleAtLeast(this.auth.appRole(this.appId()), 'publisher'),
   );
+  protected readonly pageSizes = PAGE_SIZES;
 
   protected readonly guides = signal<GuideSummary[]>([]);
-  /** The app's release stages, labelling the per-environment versions. */
+  /** The app's release stages, in promotion order. */
   protected readonly environments = signal<Environment[]>([]);
-  /** Which environment the analytics card reads ('' = production). */
+  /** Which environment the analytics strip reads ('' = production). */
   protected readonly analyticsEnvironment = signal('');
-  /** Null until loaded; the card is hidden (not an error) if the rollup fails. */
+  /** Null until loaded; the strip is hidden (not an error) if the rollup fails. */
   protected readonly overview = signal<AppAnalytics | null>(null);
-  /** Guides that were shown at least once, most-shown first (the backend's order). */
-  protected readonly overviewRows = computed<OverviewRow[]>(() => {
-    const guides = (this.overview()?.guides ?? []).filter((g) => g.shown > 0);
-    const max = Math.max(1, ...guides.map((g) => g.shown));
-    return guides.map((g) => ({
-      guideId: g.guideId,
-      name: g.name,
-      shown: g.shown,
-      completed: g.completed,
-      completionPct: Math.round(g.completionRate * 100),
-      shownPct: (g.shown / max) * 100,
-    }));
-  });
   protected readonly loading = signal(true);
   protected readonly creating = signal(false);
+  protected readonly adding = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly pending = signal(new Set<string>());
 
   protected readonly createForm = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(200)]],
   });
+
+  protected readonly countLabel = computed(() => {
+    const n = this.guides().length;
+    const app = this.auth.org(this.orgId())?.apps.find((a) => a.id === this.appId())?.name;
+    return `${n} ${n === 1 ? 'guide' : 'guides'}${app ? ` in ${app}` : ''}`;
+  });
+
+  /** The strip's numbers, and the guides that were shown at least once (most-shown first, the backend's order). */
+  protected readonly summary = computed(() => {
+    const o = this.overview();
+    return o && summarize(o);
+  });
+
+  protected readonly search = computed(() => this.q() ?? '');
+  protected readonly filterKey = computed<Filter>(
+    () => FILTERS.find((f) => f.key === this.filter())?.key ?? 'all',
+  );
+  protected readonly pageSize = computed(() => PAGE_SIZES.find((s) => String(s) === this.size()) ?? PAGE_SIZES[0]);
+
+  private readonly searched = computed(() => {
+    const needle = this.search().trim().toLowerCase();
+    return needle ? this.guides().filter((g) => g.name.toLowerCase().includes(needle)) : this.guides();
+  });
+  protected readonly filterCounts = computed(() =>
+    FILTERS.map((f) => ({ key: f.key, label: f.label, count: this.searched().filter(f.test).length })),
+  );
+  protected readonly matches = computed(() => {
+    const filter = FILTERS.find((f) => f.key === this.filterKey())!;
+    return this.searched().filter(filter.test);
+  });
+  protected readonly noMatchMessage = computed(() =>
+    this.search() ? `No guides match “${this.search()}”.` : 'No guides with this filter.',
+  );
+  protected readonly pageCount = computed(() => Math.max(1, Math.ceil(this.matches().length / this.pageSize())));
+  protected readonly currentPage = computed(() =>
+    Math.min(Math.max(1, Math.floor(Number(this.page())) || 1), this.pageCount()),
+  );
+  protected readonly pageItems = computed(() => {
+    const start = (this.currentPage() - 1) * this.pageSize();
+    return this.matches().slice(start, start + this.pageSize());
+  });
+  protected readonly range = computed(() => {
+    const from = (this.currentPage() - 1) * this.pageSize() + 1;
+    return { from, to: from + this.pageItems().length - 1 };
+  });
+  protected readonly pages = computed(() => pageLinks(this.currentPage(), this.pageCount()));
 
   constructor() {
     // untracked: the HTTP interceptor reads the auth token signal; without it
@@ -231,8 +353,40 @@ export class GuideListComponent {
     return guide.releases?.find((r) => r.environmentId === environment.id)?.versionNumber ?? null;
   }
 
+  protected statusLine(g: GuideSummary): string {
+    if (g.current_version_id) {
+      return `Live in production · v${g.current_version_number} · ${g.page_name ?? 'Custom route'}`;
+    }
+    return g.releases?.length ? 'Not in production yet' : 'Not released';
+  }
+
+  protected setSearch(value: string): void {
+    this.updateQuery({ q: value || null, page: null });
+  }
+
+  protected setFilter(key: Filter): void {
+    this.updateQuery({ filter: key === 'all' ? null : key, page: null });
+  }
+
+  protected setSize(value: string): void {
+    this.updateQuery({ size: value === String(PAGE_SIZES[0]) ? null : value, page: null });
+  }
+
+  protected goToPage(page: number): void {
+    this.updateQuery({ page: page === 1 ? null : page });
+  }
+
+  protected clearFilters(): void {
+    this.updateQuery({ q: null, filter: null, page: null });
+  }
+
+  /** Replaces (not pushes) history: Back leaves the page instead of stepping through each keystroke. */
+  private updateQuery(queryParams: Params): void {
+    void this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl: true });
+  }
+
   private loadOverview(appId: string, environmentId: string): void {
-    // The rollup is a nice-to-have on this page: failures just hide the card.
+    // The rollup is a nice-to-have on this page: failures just hide the strip.
     this.api.appAnalytics(appId, environmentId || undefined).subscribe({
       next: (o) => this.overview.set(o),
       error: () => this.overview.set(null),
@@ -257,6 +411,11 @@ export class GuideListComponent {
     });
   }
 
+  protected cancelCreate(): void {
+    this.adding.set(false);
+    this.createForm.reset();
+  }
+
   create(): void {
     const { name } = this.createForm.getRawValue();
     this.creating.set(true);
@@ -270,35 +429,6 @@ export class GuideListComponent {
   }
 
   /** Optimistic toggle; reverted if the backend rejects it. */
-  /** Deletes a guide with its versions, analytics and visitor state. No undo, so the prompt says what goes. */
-  async remove(guide: GuideSummary): Promise<void> {
-    const live =
-      guide.enabled && guide.current_version_id ? ' It is live: visitors stop seeing it right away.' : '';
-    const ok = await this.confirm.ask(`Delete the guide “${guide.name}” with all its versions and analytics?${live}`, {
-      confirmLabel: 'Delete guide',
-      danger: true,
-    });
-    if (!ok) return;
-    this.pending.update((p) => new Set(p).add(guide.id));
-    this.api.deleteGuide(this.appId(), guide.id).subscribe({
-      next: () => {
-        this.guides.update((list) => list.filter((g) => g.id !== guide.id));
-        this.pending.update((p) => {
-          const next = new Set(p);
-          next.delete(guide.id);
-          return next;
-        });
-      },
-      error: () => {
-        this.pending.update((p) => {
-          const next = new Set(p);
-          next.delete(guide.id);
-          return next;
-        });
-      },
-    });
-  }
-
   toggle(guide: GuideSummary, enabled: boolean): void {
     this.setGuide(guide.id, { enabled });
     this.pending.update((s) => new Set(s).add(guide.id));
