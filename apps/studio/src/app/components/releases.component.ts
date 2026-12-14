@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import { Observable } from 'rxjs';
 import { ApiService, describeError } from '../core/api.service';
+import { ConfirmService } from '../core/confirm.service';
 import { GuideDetail, GuideRelease } from '../core/models';
 import { runRequest } from '../core/request';
 
@@ -132,6 +133,7 @@ import { runRequest } from '../core/request';
 })
 export class ReleasesComponent {
   private readonly api = inject(ApiService);
+  private readonly confirm = inject(ConfirmService);
   readonly appId = input.required<string>();
   readonly guide = input.required<GuideDetail>();
   readonly canPublish = input(false);
@@ -171,13 +173,14 @@ export class ReleasesComponent {
     return here?.versionId && next && next.versionId !== here.versionId ? next : null;
   }
 
-  promote(from: GuideRelease, to: GuideRelease): void {
+  async promote(from: GuideRelease, to: GuideRelease): Promise<void> {
     const isProduction = to === this.releases()[this.releases().length - 1];
     if (
       isProduction &&
-      !confirm(
+      !(await this.confirm.ask(
         `Release v${from.versionNumber} to ${to.name}? End users see it on their next page load.`,
-      )
+        { confirmLabel: `Release to ${to.name}` },
+      ))
     )
       return;
     this.apply(
@@ -186,31 +189,40 @@ export class ReleasesComponent {
     );
   }
 
-  release(env: GuideRelease, versionId: string, isProduction: boolean): void {
+  async release(env: GuideRelease, versionId: string, isProduction: boolean): Promise<void> {
     const version = this.published().find((v) => v.id === versionId);
     if (!version || versionId === env.versionId) return;
-    if (isProduction && !confirm(`Make v${version.version_number} live in ${env.name}?`)) return;
+    if (
+      isProduction &&
+      !(await this.confirm.ask(`Make v${version.version_number} live in ${env.name}?`, {
+        confirmLabel: `Make v${version.version_number} live`,
+      }))
+    )
+      return;
     this.apply(
       this.api.setRelease(this.appId(), this.guide().id, env.environmentId, versionId),
       `Released v${version.version_number} in ${env.name}.`,
     );
   }
 
-  revert(env: GuideRelease, isProduction: boolean): void {
-    if (isProduction && !confirm(`Undo the latest release change in ${env.name}?`)) return;
+  async revert(env: GuideRelease, isProduction: boolean): Promise<void> {
+    if (
+      isProduction &&
+      !(await this.confirm.ask(`Undo the latest release change in ${env.name}?`, { confirmLabel: 'Revert' }))
+    )
+      return;
     this.apply(
       this.api.revertRelease(this.appId(), this.guide().id, env.environmentId),
       `Reverted ${env.name}.`,
     );
   }
 
-  withdraw(env: GuideRelease, isProduction: boolean): void {
-    if (
-      !confirm(
-        `Withdraw the guide from ${env.name}?${isProduction ? ' End users stop seeing it.' : ''}`,
-      )
-    )
-      return;
+  async withdraw(env: GuideRelease, isProduction: boolean): Promise<void> {
+    const ok = await this.confirm.ask(
+      `Withdraw the guide from ${env.name}?${isProduction ? ' End users stop seeing it.' : ''}`,
+      { confirmLabel: 'Withdraw', danger: true },
+    );
+    if (!ok) return;
     this.apply(
       this.api.setRelease(this.appId(), this.guide().id, env.environmentId, null),
       `Withdrawn from ${env.name}.`,

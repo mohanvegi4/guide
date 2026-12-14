@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ReleasesComponent } from './releases.component';
+import { ConfirmService } from '../core/confirm.service';
 import { GuideDetail, GuideRelease, GuideVersion } from '../core/models';
 
 const version = (n: number, published = true): GuideVersion => ({
@@ -116,18 +117,22 @@ describe('ReleasesComponent', () => {
   it('asks before changing production, and reverts or withdraws one environment', async () => {
     const fixture = await render([env('t', 'Test', 1, 2), env('p', 'Production', 2, 1)]);
     const el = fixture.nativeElement as HTMLElement;
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
     [...el.querySelectorAll('button')]
       .find((b) => b.textContent?.includes('Promote to Production'))!
       .click();
-    expect(confirm).toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledWith('Release v2 to Production? End users see it on their next page load.', {
+      confirmLabel: 'Release to Production',
+    });
+    await fixture.whenStable();
     http.expectNone('/api/v1/apps/a1/guides/g1/promote');
 
-    confirm.mockReturnValue(true);
+    confirm.mockResolvedValue(true);
     const reverts = [...el.querySelectorAll('button')].filter(
       (b) => b.textContent?.trim() === 'Revert',
     );
     reverts[0].click();
+    await fixture.whenStable();
     http
       .expectOne('/api/v1/apps/a1/guides/g1/releases/t/revert')
       .flush([env('t', 'Test', 1, 1), env('p', 'Production', 2, 1)]);
@@ -137,11 +142,45 @@ describe('ReleasesComponent', () => {
       (b) => b.textContent?.trim() === 'Withdraw',
     )[1];
     withdraw.click();
+    expect(confirm).toHaveBeenLastCalledWith('Withdraw the guide from Production? End users stop seeing it.', {
+      confirmLabel: 'Withdraw',
+      danger: true,
+    });
+    await fixture.whenStable();
     const req = http.expectOne('/api/v1/apps/a1/guides/g1/releases');
     expect(req.request.body).toEqual({ environmentId: 'p', versionId: null });
     req.flush([env('t', 'Test', 1, 1), env('p', 'Production', 2, null)]);
     await fixture.whenStable();
     expect(el.textContent).toContain('Nothing released');
+  });
+
+  it('asks before releasing or reverting in production', async () => {
+    const fixture = await render([env('t', 'Test', 1, 2), env('p', 'Production', 2, 1)]);
+    const el = fixture.nativeElement as HTMLElement;
+    const confirm = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValueOnce(false).mockResolvedValue(true);
+    const pick = el.querySelector<HTMLSelectElement>('select[aria-label="Version to release in Production"]')!;
+    pick.value = 'v2';
+    const release = el.querySelector<HTMLButtonElement>('button[aria-label="Release the chosen version in Production"]')!;
+
+    release.click();
+    expect(confirm).toHaveBeenCalledWith('Make v2 live in Production?', { confirmLabel: 'Make v2 live' });
+    await fixture.whenStable();
+    http.expectNone('/api/v1/apps/a1/guides/g1/releases');
+
+    release.click();
+    await fixture.whenStable();
+    const req = http.expectOne('/api/v1/apps/a1/guides/g1/releases');
+    expect(req.request.body).toEqual({ environmentId: 'p', versionId: 'v2' });
+    req.flush([env('t', 'Test', 1, 2), env('p', 'Production', 2, 2)]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    [...el.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Revert')[1].click();
+    expect(confirm).toHaveBeenLastCalledWith('Undo the latest release change in Production?', { confirmLabel: 'Revert' });
+    await fixture.whenStable();
+    http
+      .expectOne('/api/v1/apps/a1/guides/g1/releases/p/revert')
+      .flush([env('t', 'Test', 1, 2), env('p', 'Production', 2, 1)]);
   });
 
   it('is read-only without the publisher role', async () => {
