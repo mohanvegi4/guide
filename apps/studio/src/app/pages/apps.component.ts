@@ -4,11 +4,9 @@ import { Router, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, of } from 'rxjs';
 import { ApiService, describeError } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { App, AppRole, OrgRole, isOrgManager } from '../core/models';
+import { App, isOrgManager, roleLabel } from '../core/models';
 import { parseWebsites } from './websites';
 
-const ORG_ROLE_LABEL: Record<OrgRole, string> = { owner: 'Owner', manager: 'Manager', editor: 'Editor', viewer: 'Viewer' };
-const APP_ROLE_LABEL: Record<AppRole, string> = { app_admin: 'Admin', publisher: 'Publisher', editor: 'Editor', viewer: 'Viewer' };
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -46,7 +44,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
               <span class="avatar" aria-hidden="true">{{ initial(o.name) }}</span>
               <span class="org-text">
                 <span class="org-name">{{ o.name }}</span>
-                <span class="muted small">{{ orgRoleLabel[o.role] }}@if (o.suspendedAt) { · Suspended }</span>
+                <span class="muted small">{{ roleLabel(o.role) }}@if (o.suspendedAt) { · Suspended }</span>
               </span>
               <span class="badge count">{{ o.apps.length }}<span class="sr-only"> applications</span></span>
             </a>
@@ -97,7 +95,9 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
               </ul>
               <div class="badges">
                 <span class="badge" [class.on]="a.enabled">{{ a.enabled ? 'Guides on' : 'Guides off' }}</span>
-                <span class="badge">{{ appRoleLabel[a.role] }}</span>
+                @if (orgRole(); as role) {
+                  <span class="badge">{{ roleLabel(role) }}</span>
+                }
                 @if (a.identity_mode === 'required') {
                   <span class="badge">Signed identity</span>
                 }
@@ -145,8 +145,7 @@ export class AppsComponent {
   private readonly router = inject(Router);
   readonly orgId = input.required<string>();
 
-  protected readonly orgRoleLabel = ORG_ROLE_LABEL;
-  protected readonly appRoleLabel = APP_ROLE_LABEL;
+  protected readonly roleLabel = roleLabel;
   protected readonly apps = signal<App[]>([]);
   protected readonly loaded = signal(false);
   protected readonly environmentCounts = signal<Record<string, number>>({});
@@ -165,7 +164,9 @@ export class AppsComponent {
     const org = this.auth.org(this.orgId());
     return org ? `${org.name} applications` : 'Applications';
   });
-  protected readonly canCreate = computed(() => isOrgManager(this.auth.orgRole(this.orgId())));
+  /** The user's role in this organization: one role for every app, shown on each card in the Members page's words. */
+  protected readonly orgRole = computed(() => this.auth.orgRole(this.orgId()));
+  protected readonly canCreate = computed(() => isOrgManager(this.orgRole()));
   protected readonly canCreateOrg = computed(() => this.orgs().some((o) => o.role === 'owner'));
   protected readonly greeting = computed(() => {
     const user = this.auth.me()?.user;

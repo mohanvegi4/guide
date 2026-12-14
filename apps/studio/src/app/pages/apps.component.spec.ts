@@ -175,12 +175,16 @@ describe('AppsComponent (welcome page)', () => {
       expect(text(card.querySelector('.app-environments'))).toBe('4 environments');
       expect(texts(card, '.app-sites .site')).toEqual(['https://a.example.test', 'https://b.example.test']);
       expect(texts(card, '.app-sites .more')).toEqual(['+2 more']);
-      expect(texts(card, '.badge')).toEqual(['Guides on', 'Admin', 'Signed identity']);
+      expect(texts(card, '.badge')).toEqual(['Guides on', 'Owner', 'Signed identity']);
     });
 
     it('says when an app is off, has no websites yet, or has one environment', async () => {
       const el = (
-        await render({ apps: [app({ enabled: false, allowed_origins: [], role: 'viewer' })], environments: { a1: 1 } })
+        await render({
+          me: me({}, [org({ role: 'viewer' })]),
+          apps: [app({ enabled: false, allowed_origins: [], role: 'viewer' })],
+          environments: { a1: 1 },
+        })
       ).nativeElement as HTMLElement;
       const [card] = cards(el);
       expect(text(card.querySelector('.app-environments'))).toBe('1 environment');
@@ -218,16 +222,20 @@ describe('AppsComponent (welcome page)', () => {
     });
 
     it('has no buttons on the card', async () => {
-      const el = (await render({ apps: [app({ role: 'editor' })] })).nativeElement as HTMLElement;
+      const el = (await render()).nativeElement as HTMLElement;
       const [card] = cards(el);
       expect(card.querySelector('.app-actions')).toBeNull();
       expect(card.querySelectorAll('button').length).toBe(0);
-      expect(texts(card, '.badge')).toEqual(['Guides on', 'Editor']);
     });
 
-    it('labels the publisher role', async () => {
-      const el = (await render({ apps: [app({ role: 'publisher' })] })).nativeElement as HTMLElement;
-      expect(texts(cards(el)[0], '.badge')).toEqual(['Guides on', 'Publisher']);
+    it('shows the organization role, the same words as the side panel and Members page', async () => {
+      // Editors are app_admin inside every app; the card must still say Editor.
+      let el = (await render({ me: me({}, [org({ role: 'editor' })]), apps: [app({ role: 'app_admin' })] }))
+        .nativeElement as HTMLElement;
+      expect(texts(cards(el)[0], '.badge')).toEqual(['Guides on', 'Editor']);
+      TestBed.resetTestingModule();
+      el = (await render({ me: me({}, [org({ role: 'manager' })]) })).nativeElement as HTMLElement;
+      expect(texts(cards(el)[0], '.badge')).toEqual(['Guides on', 'Manager']);
     });
 
     it('says so when the organization has no applications the user can see', async () => {
